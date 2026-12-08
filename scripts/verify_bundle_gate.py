@@ -163,7 +163,7 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks, version):
 def verify(release, inputs):
     checks = {}
     with tempfile.TemporaryDirectory(prefix="socket gate test ") as work:
-        root = Path(work)
+        root = Path(work).resolve(strict=True)
         tool = root / "tool"
         tool.mkdir()
         with zipfile.ZipFile(release) as archive:

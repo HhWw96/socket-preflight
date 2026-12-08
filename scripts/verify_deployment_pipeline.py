@@ -42,7 +42,7 @@ def check_systemd(report, runs):
 
 def verify(release):
     with tempfile.TemporaryDirectory(prefix="deployment-rehearsal-") as tmp:
-        root = Path(tmp)
+        root = Path(tmp).resolve(strict=True)
         with zipfile.ZipFile(release) as archive:
             assert not archive.testzip()
             entry, = (name for name in archive.namelist() if name.endswith(".cjs"))

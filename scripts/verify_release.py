@@ -25,7 +25,7 @@ def main():
     args = parser.parse_args()
     archive = args.archive.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="socket-release-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary).resolve(strict=True)
         cli = run_suite("verify_cli.py", archive, root / "cli.json",
                         "--systemd-report", EVIDENCE / "v0.0.1-systemd-linux.jsonl",
                         "--extended-systemd-report", EVIDENCE / "v0.0.2-systemd-linux.jsonl",

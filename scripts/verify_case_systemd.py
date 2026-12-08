@@ -28,7 +28,7 @@ def main():
         raise ValueError("Release archive digest does not match the requested edition")
 
     with tempfile.TemporaryDirectory(prefix="socket-case-oracle-") as temporary:
-        cli = verify(archive, Path(temporary))
+        cli = verify(archive, Path(temporary).resolve(strict=True))
     passed = True
     trials = 0
     with args.report.open("x", encoding="utf-8") as out:

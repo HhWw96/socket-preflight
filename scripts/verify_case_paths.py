@@ -163,7 +163,7 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="socket-case-", dir=args.work_dir) as temporary:
-        results = verify(args.archive.resolve(strict=True), Path(temporary).resolve())
+        results = verify(args.archive.resolve(strict=True), Path(temporary).resolve(strict=True))
     if args.report:
         args.report.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(f"{len(results['checks'])} literal-path checks passed", flush=True)

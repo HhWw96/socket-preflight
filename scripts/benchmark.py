@@ -113,7 +113,7 @@ def main():
         parser.error("Use two releases with the same single-unit conflict semantics (both before v0.0.14 or both since it).")
     rows = {}
     with tempfile.TemporaryDirectory(prefix="socket-preflight-benchmark-") as temporary:
-        workspace = Path(temporary)
+        workspace = Path(temporary).resolve(strict=True)
         hook = workspace / "profile.cjs"
         hook.write_text(PROFILE, encoding="utf-8")
         for name, (argv, code, conflicts) in workloads(workspace, semantics[0]).items():

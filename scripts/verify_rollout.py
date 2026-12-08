@@ -380,7 +380,7 @@ def verify(archive, receipt):
     if not node:
         raise SystemExit("Node.js 24 is required.")
     with tempfile.TemporaryDirectory(prefix="socket rollout 复验 ") as temp:
-        root = Path(temp)
+        root = Path(temp).resolve(strict=True)
         with zipfile.ZipFile(archive) as bundle:
             assert not bundle.testzip()
             assert all(not Path(name).is_absolute() and ".." not in Path(name).parts for name in bundle.namelist())

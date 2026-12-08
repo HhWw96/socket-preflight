@@ -22,7 +22,7 @@ def main():
         env["MOON_HOME"] = str(toolchain)
     env.pop("MOON_WORK", None)
     with tempfile.TemporaryDirectory(prefix="socket-rollout-consumer-") as temporary:
-        workspace = Path(temporary)
+        workspace = Path(temporary).resolve(strict=True)
         project = workspace / "preflight"
         project.mkdir()
         for path in (*ROOT.glob("*.mbt"), ROOT / "moon.mod", ROOT / "moon.pkg", ROOT / "README.md"):

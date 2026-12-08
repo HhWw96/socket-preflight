@@ -41,14 +41,15 @@ def main():
             release(args.bundle, args.cli, args.receipt, args.marker)
             return 0
         args.out.mkdir(parents=True, exist_ok=False)
-        report = args.out / "receipt.json"
+        output = args.out.resolve(strict=True)
+        report = output / "receipt.json"
         detail = run_gate(args.bundle, args.cli)
         save_receipt(report, detail)
         result = detail["exit_code"]
         if result:
             print(f"Deployment rehearsal blocked with exit {result}. Receipt saved at {report}")
             return result
-        release(args.bundle, args.cli, report, args.out / "would-deploy.json")
+        release(args.bundle, args.cli, report, output / "would-deploy.json")
         print(f"Deployment rehearsal allowed. Receipt saved at {report}")
         return 0
     except (OSError, RuntimeError, ValueError) as error:

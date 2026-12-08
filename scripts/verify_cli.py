@@ -46,7 +46,7 @@ def main():
         raise SystemExit("Node.js 24 is required.")
     results = []
     with tempfile.TemporaryDirectory(prefix="socket-preflight-复验 ") as temporary:
-        workspace = Path(temporary)
+        workspace = Path(temporary).resolve(strict=True)
         with zipfile.ZipFile(args.archive) as archive:
             files = archive.namelist()
             if archive.testzip() is not None or any(Path(name).is_absolute() or ".." in Path(name).parts for name in files):

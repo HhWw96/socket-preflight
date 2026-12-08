@@ -218,7 +218,7 @@ def run_gate(bundle, cli):
         executable = read_bounded(cli)
         receipt["cli_sha256"] = sha(executable)
         with tempfile.TemporaryDirectory(prefix="socket-gate-") as work:
-            private = Path(work)
+            private = Path(work).resolve(strict=True)
             staging = private / "staging"
             staging.mkdir()
             paths = extract_bundle(data, staging)

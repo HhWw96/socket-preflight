@@ -244,7 +244,7 @@ def verify_release(release, digest, out):
     emit({"release": release.name, "sha256": digest, "systemd": systemd,
           "os": os_release, "kernel": platform.release(), "node": run("node", "--version").stdout.strip()})
     with tempfile.TemporaryDirectory(prefix="spf-systemd-matrix-") as temp, ZipFile(BytesIO(data)) as package:
-        work = Path(temp)
+        work = Path(temp).resolve(strict=True)
         binary = release.with_suffix(".cjs").name
         cli = work / binary
         cli.write_bytes(package.read(binary))
