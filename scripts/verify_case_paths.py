@@ -20,6 +20,8 @@ def verify(archive, workspace):
         entry, = [name for name in bundle.namelist() if name.endswith(".cjs")]
         cli = workspace / entry
         cli.write_bytes(bundle.read(entry))
+    version = subprocess.check_output(["node", cli, "--version"], encoding="utf-8").strip()
+    assert version == f"SocketPreflight {cli.stem.removeprefix('socket-preflight-')}"
 
     marker = workspace / "CaseSensitivity"
     marker.write_text("probe", encoding="ascii")
@@ -132,7 +134,7 @@ def verify(archive, workspace):
         assert {u["plan"]["fragment"] for u in result["units"]} == {VENDOR + name for name in names}
         checks["case-distinct-siblings"] = {"exit_code": 1, "fragments": sorted(VENDOR + name for name in names)}
 
-    return {"archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+    return {"version": version, "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
             "host": platform.platform(), "case_sensitive": case_sensitive, "checks": checks}
 
 

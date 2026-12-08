@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest, macos-14]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -51,3 +51,24 @@ jobs:
           name: source-verification-${{ runner.os }}
           path: _build/source-validation/*.json
           if-no-files-found: ignore
+
+  case-parity:
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: source-verification-*
+          path: case-reports
+      - run: python scripts/compare_case_reports.py case-reports/*/case-paths.json --report case-parity.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: literal-path-parity
+          path: case-parity.json
+          if-no-files-found: error
