@@ -5,6 +5,8 @@ import argparse
 import hashlib
 import io
 import json
+from itertools import islice
+import os
 from pathlib import Path
 import re
 import stat
@@ -27,7 +29,26 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def exact_child(directory, name):
+    entries = list(islice(directory.iterdir(), MAX_ENTRIES + 1))
+    if len(entries) > MAX_ENTRIES:
+        raise ValueError("Snapshot directory exceeds the entry limit")
+    for entry in entries:
+        if entry.name == name:
+            return entry
+    raise ValueError(f"Path component does not exist with the exact spelling: {name!r}")
+
+
+def exact_source(path):
+    absolute = Path(os.path.abspath(path))
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current = exact_child(current, part)
+    return current
+
+
 def read_bounded(path):
+    path = exact_source(path)
     with path.open("rb") as source:
         data = source.read(MAX_ARCHIVE + 1)
     if len(data) > MAX_ARCHIVE:

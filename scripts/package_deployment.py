@@ -10,7 +10,7 @@ import sys
 import tempfile
 import zipfile
 
-from gate_bundle import (MAX_ENTRIES, MAX_EXPANDED, MAX_PLAN_BYTES, index_bundle,
+from gate_bundle import (MAX_ENTRIES, MAX_EXPANDED, MAX_PLAN_BYTES, exact_child, exact_source, index_bundle,
                          plan_stage_roots, read_bounded, safe_parts, sha, validate_plan_roots)
 
 
@@ -20,16 +20,6 @@ def checked_stat(path):
     if reparse or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):
         raise ValueError(f"Expected a regular file or directory: {path}")
     return info
-
-
-def exact_child(directory, name):
-    entries = list(islice(directory.iterdir(), MAX_ENTRIES + 1))
-    if len(entries) > MAX_ENTRIES:
-        raise ValueError("Snapshot directory exceeds the entry limit")
-    for entry in entries:
-        if entry.name == name:
-            return entry
-    raise ValueError(f"Path component does not exist with the exact spelling: {name!r}")
 
 
 def snapshot_entries(directory, prefix=""):
@@ -97,6 +87,7 @@ def write_bundle(entries, output, plan_data=None):
 
 
 def create_bundle(source, output):
+    source = exact_source(source)
     if not stat.S_ISDIR(checked_stat(source).st_mode):
         raise ValueError("Input must be a directory containing plan.json")
     source = source.resolve(strict=True)
@@ -130,6 +121,7 @@ def stage_entries(directories):
 
 
 def create_plan_bundle(plan, output):
+    plan = exact_source(plan)
     checked_stat(plan.parent)
     directory = plan.parent.resolve(strict=True)
     plan = exact_child(directory, plan.name)

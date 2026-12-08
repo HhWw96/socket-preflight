@@ -50,7 +50,7 @@ def verify_summaries(script, receipts):
     return results
 
 
-def verify_plan_packaging(pack, workspace, inputs, run, checks, exact_spelling):
+def verify_plan_packaging(pack, workspace, inputs, run, checks, version):
     def package(mode, source, output, expected=0):
         proc = subprocess.run([sys.executable, pack, mode, source, "--output", output],
                               capture_output=True, timeout=30)
@@ -129,7 +129,7 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks, exact_spelling):
     assert not rejected.exists()
     checks["plan-zip-paths-and-no-overwrite"] = {"pass": True}
 
-    if exact_spelling:
+    if version >= (0, 1, 3):
         for stage in ("Before", "before/Retired", "BEFORE/retired"):
             plan_file.write_text(json.dumps({**named, "candidate": {"root": stage, "units": []}}), encoding="utf-8")
             package("--plan", plan_file, rejected, 3)
@@ -138,6 +138,12 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks, exact_spelling):
         package("--plan", plan_file.with_name("Upgrade.json"), rejected, 3)
         assert not rejected.exists()
         checks["plan-zip-literal-name-validation"] = {"pass": True}
+    if version >= (0, 1, 5):
+        alias = source.with_name(source.name.upper())
+        for mode, path in (("--input", alias), ("--plan", alias / plan_file.name)):
+            result = package(mode, path, rejected, 3)
+            assert b"exact spelling" in result.stderr and not rejected.exists()
+        checks["package-input-root-spelling"] = {"pass": True}
 
     link = source / "linked-stage"
     try:
@@ -192,7 +198,7 @@ def verify(release, inputs):
         bad = inputs / "debian-bad.zip"
         fixed = inputs / "debian-fixed.zip"
         if package_version(entry) >= (0, 0, 28):
-            verify_plan_packaging(pack, root, inputs, run, checks, package_version(entry) >= (0, 1, 3))
+            verify_plan_packaging(pack, root, inputs, run, checks, package_version(entry))
         result = run("bad", bad, 1)
         finding, = result["rollout"]["transition"]["new_conflicts"]
         assert finding["code"] == "dual_stack_overlap"
@@ -314,6 +320,42 @@ def verify(release, inputs):
                 checks["materialized-literal-paths"] = {"pass": True}
             else:
                 raise AssertionError("A materialized spelling mismatch was accepted")
+        if package_version(entry) >= (0, 1, 5):
+            for label, artifact, executable in (
+                ("gate-bundle-root-spelling", bad.with_name(bad.name.upper()), cli),
+                ("gate-cli-root-spelling", bad, cli.with_name(cli.name.upper())),
+            ):
+                receipt = root / f"{label}.json"
+                process = subprocess.run([sys.executable, gate, "--bundle", artifact, "--cli", executable,
+                                          "--report", receipt], capture_output=True, timeout=40)
+                detail = json.loads(receipt.read_bytes())
+                assert process.returncode == detail["exit_code"] == 3 and detail["rollout"] is None
+                assert "exact spelling" in detail["error"], detail
+                checks[label] = {"pass": True}
+            from extended_cases import case_path_cases
+            for case in case_path_cases():
+                source = root / f"literal-deployment-{case.name}"
+                (source / "before").mkdir(parents=True)
+                for relative, content in case.files.items():
+                    file = source / "after" / relative
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text(content, encoding="utf-8")
+                plan_file = source / "plan.json"
+                plan_file.write_text(json.dumps({
+                    "schema_version": 2, "policy": "require-clear",
+                    "environment": {"ipv6": "enabled", "bindv6only": "0"},
+                    "baseline": {"root": "before", "units": []},
+                    "candidate": {"root": "after", "units": list(case.units)}, "checkpoints": [],
+                }), encoding="utf-8")
+                artifact = root / f"literal-{case.name}.zip"
+                subprocess.run([sys.executable, pack, "--plan", plan_file, "--output", artifact],
+                               capture_output=True, timeout=30, check=True)
+                receipt = run(f"literal-deployment-{case.name}", artifact, int(case.outcome == "conflict"))
+                candidate = receipt["rollout"]["candidate"]["candidate"]
+                by_name = {u["name"]: u for u in candidate["units"]}
+                for unit, selected, endpoints in zip(case.units, case.selected, case.endpoints, strict=True):
+                    assert by_name[unit]["plan"]["drop_ins"] == list(selected)
+                    assert [x["endpoint"] for x in by_name[unit]["comparable_listeners"]] == list(endpoints)
         variant("duplicate", [("plan.json", entries["plan.json"])])
         variant("type_collision", [("before", b"test")])
         variant("device_name", [("notes/CON.txt", b"test")])

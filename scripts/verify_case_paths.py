@@ -124,6 +124,24 @@ def verify(archive, workspace):
         run("rollout", "--plan", str(plan_file.with_name("Case-plan.json")), code=3)
         checks["plan-file-spelling"] = {"exit_code": 3}
 
+    if package_version(cli) >= (0, 1, 5):
+        wrong_root = root.with_name(root.name.upper())
+        scan(wrong_root, PAIR, 3)
+        checks["scan-root-spelling"] = {"exit_code": 3}
+        run("inventory", "--root", str(wrong_root), code=3)
+        checks["inventory-root-spelling"] = {"exit_code": 3}
+        run("compare", "--baseline", str(baseline), "--candidate", str(wrong_root),
+            "--ipv6", "enabled", *PAIR, code=3)
+        checks["compare-root-spelling"] = {"exit_code": 3}
+        parent = workspace / "PlanDirectory"
+        parent.mkdir()
+        nested_plan = parent / plan_file.name
+        plan["checkpoints"] = []
+        nested_plan.write_text(json.dumps(plan), encoding="utf-8")
+        run("rollout", "--plan", str(nested_plan), code=0)
+        run("rollout", "--plan", str(parent.with_name("plandirectory") / nested_plan.name), code=3)
+        checks["plan-parent-spelling"] = {"exit_code": 3}
+
     if case_sensitive:
         siblings = workspace / "case-distinct-siblings"
         names = ("Peer.socket", "peer.socket")

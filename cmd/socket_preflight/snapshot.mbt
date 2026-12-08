@@ -51,6 +51,20 @@ extern "js" fn probe(
   #|     return names;
   #|   }
   #|   try {
+  #|     if (!snapshot.rootSpellingChecked) {
+  #|       // The caller's root can also be aliased by its host filesystem.
+  #|       // Host ancestors may contain links; the snapshot root itself and
+  #|       // every path inside it still use the usual lstat/type rules.
+  #|       let parent = path.parse(root).root;
+  #|       const components = root.slice(parent.length).split(path.sep).filter(Boolean);
+  #|       for (const part of components) {
+  #|         const names = directoryNames(parent, true);
+  #|         if (names === null) return ["too_many_entries"];
+  #|         if (!names.has(part)) return ["missing"];
+  #|         parent = path.join(parent, part);
+  #|       }
+  #|       snapshot.rootSpellingChecked = true;
+  #|     }
   #|     const parts = relative ? relative.split("/") : [];
   #|     if (parts.some(part => !part || part === "." || part === ".." || /[\\:\x00]/.test(part))) return ["invalid_path"];
   #|     let current = root;
