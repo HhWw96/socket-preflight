@@ -30,6 +30,7 @@ def main():
     run("verify_bundle_gate.py", archive, "--inputs", ROOT / "verification/debian",
         "--report", reports / "bundle-gate.json")
     run("verify_deployment_pipeline.py", archive, "--report", reports / "pipeline.json")
+    run("verify_case_paths.py", archive, "--report", reports / "case-paths.json")
     run("verify_consumer.py", *compiler)
     if sys.platform == "linux":
         results = json.loads(release_report.read_text(encoding="utf-8"))["cli"]["results"]

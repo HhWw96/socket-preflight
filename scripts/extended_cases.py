@@ -64,3 +64,34 @@ def cases():
                 for name, endpoint, mode in zip(names, (left, right), (left_mode, right_mode), strict=True)}
         yield Case(name, "mapped", names, data, ((f"{mapped}:{PORT}",), (f"{right}:{PORT}",)),
                    ((), ()), outcome, conflict)
+
+
+def case_path_cases():
+    bind = listener("127.0.0.1")
+    relocate = listener("127.0.0.1", reset=True, port=45392)
+    base = {VENDOR + unit: bind for unit in PAIR}
+    overlap = (("127.0.0.1:45391",), ("127.0.0.1:45391",))
+    for name, extra in (
+        ("fragment-case", ADMIN + "Public.socket"),
+        ("drop-in-directory-case", ADMIN + "Public.socket.d/20-site.conf"),
+        ("drop-in-suffix-case", ADMIN + "public.socket.d/20-site.CONF"),
+    ):
+        yield Case(name, "filename-case", PAIR, {**base, extra: relocate},
+                   overlap, ((), ()), "conflict", "same_address")
+    long_unit = "edge-zone-public.socket"
+    inherited = {VENDOR + "admin.socket": bind, VENDOR + long_unit: bind,
+                 ADMIN + "Edge-zone-.socket.d/20-site.conf": relocate}
+    yield Case("inherited-prefix-case", "filename-case", ("admin.socket", long_unit),
+               inherited, overlap, ((), ()), "conflict", "same_address")
+
+    upper = ADMIN + "public.socket.d/20-Site.conf"
+    lower = VENDOR + "public.socket.d/20-site.conf"
+    yield Case("drop-in-basename-order", "filename-case", PAIR,
+               {**base, upper: relocate, lower: listener("127.0.0.1", reset=True)},
+               overlap, ((), (upper, lower)), "conflict", "same_address")
+    exact_units = ("admin.socket", "Public.socket")
+    exact = {VENDOR + unit: bind for unit in exact_units}
+    selected = ADMIN + "Public.socket.d/20-Site.conf"
+    yield Case("exact-uppercase-unit-and-drop-in", "filename-case", exact_units,
+               {**exact, selected: relocate}, (("127.0.0.1:45391",), ("127.0.0.1:45392",)),
+               ((), (selected,)), "coexist")

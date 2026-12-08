@@ -7,7 +7,7 @@ extern "js" fn open_probe(root : String) -> SnapshotProbe =
   #| root => {
   #|   const fs = process.getBuiltinModule("node:fs");
   #|   const path = process.getBuiltinModule("node:path");
-  #|   return { fs, path, root: path.resolve(root), kinds: new Map(), lists: new Map(), listBudget: 4096 };
+  #|   return { fs, path, root: path.resolve(root), kinds: new Map(), directories: new Map(), directoryBudget: 16384 };
   #| }
 
 ///|
@@ -19,12 +19,11 @@ extern "js" fn probe(
   operation : String,
 ) -> FixedArray[String] =
   #| (snapshot, relative, operation) => {
-  #|   const { fs, path, root, kinds, lists } = snapshot;
-  #|   function pathKind(file, part) {
+  #|   const { fs, path, root, kinds, directories } = snapshot;
+  #|   function pathKind(file) {
   #|     try {
   #|       const entry = fs.lstatSync(file);
   #|       if (entry.isSymbolicLink()) return "link";
-  #|       if (part && process.platform === "win32" && path.basename(fs.realpathSync.native(file)) !== part) return "missing";
   #|       if (entry.isDirectory()) return "directory";
   #|       return entry.isFile() ? "file" : "other";
   #|     } catch (error) {
@@ -33,20 +32,43 @@ extern "js" fn probe(
   #|       return "io_error";
   #|     }
   #|   }
+  #|   // Linux unit lookup compares each directory entry's literal spelling.
+  #|   // A successful host stat alone cannot establish that spelling.
+  #|   function directoryNames(directory, refresh) {
+  #|     if (!refresh && directories.has(directory)) return directories.get(directory);
+  #|     const names = new Set();
+  #|     const handle = fs.opendirSync(directory);
+  #|     try {
+  #|       for (let item; (item = handle.readSync()) !== null;) {
+  #|         if (names.size === 4096) return null;
+  #|         names.add(item.name);
+  #|       }
+  #|     } finally { handle.closeSync(); }
+  #|     if (!refresh && snapshot.directoryBudget >= names.size + 1) {
+  #|       snapshot.directoryBudget -= names.size + 1;
+  #|       directories.set(directory, names);
+  #|     }
+  #|     return names;
+  #|   }
   #|   try {
-  #|     if (operation === "list" && lists.has(relative)) return lists.get(relative);
   #|     const parts = relative ? relative.split("/") : [];
   #|     if (parts.some(part => !part || part === "." || part === ".." || /[\\:\x00]/.test(part))) return ["invalid_path"];
   #|     let current = root;
   #|     let kind;
   #|     for (let i = -1; i < parts.length; i++) {
+  #|       const parent = current;
   #|       if (i >= 0) current = path.join(current, parts[i]);
   #|       const needsDirectory = i === -1 || i + 1 < parts.length;
   #|       // Selected files are revalidated from the root before opening them.
   #|       const cacheable = operation !== "read" && (needsDirectory || operation === "list");
   #|       kind = cacheable ? kinds.get(current) : undefined;
   #|       if (kind === undefined) {
-  #|         kind = pathKind(current, parts[i]);
+  #|         if (i >= 0) {
+  #|           const names = directoryNames(parent, operation === "read");
+  #|           if (names === null) return ["too_many_entries"];
+  #|           if (!names.has(parts[i])) return ["missing"];
+  #|         }
+  #|         kind = pathKind(current);
   #|         if (cacheable && kinds.size < 4096) kinds.set(current, kind);
   #|       }
   #|       if (kind === "link" || kind === "missing" || kind === "io_error") return [kind];
@@ -57,24 +79,16 @@ extern "js" fn probe(
   #|       const inventory = operation === "inventory";
   #|       const suffix = inventory ? ".socket" : ".conf";
   #|       const limit = inventory ? 512 : 128;
-  #|       const dir = fs.opendirSync(current);
-  #|       try {
-  #|         const names = [];
-  #|         let total = 0;
-  #|         for (let item; (item = dir.readSync()) !== null;) {
-  #|           if (++total > 4096) return ["too_many_entries"];
-  #|           if (item.name.startsWith(".") || !item.name.endsWith(suffix)) continue;
-  #|           if (names.length === limit) return [inventory ? "too_many_units" : "too_many_drop_ins"];
-  #|           names.push(item.name);
-  #|         }
-  #|         names.sort();
-  #|         const result = ["listed", ...names];
-  #|         if (!inventory && snapshot.listBudget >= result.length) {
-  #|           snapshot.listBudget -= result.length;
-  #|           lists.set(relative, result);
-  #|         }
-  #|         return result;
-  #|       } finally { dir.closeSync(); }
+  #|       const entries = directoryNames(current, false);
+  #|       if (entries === null) return ["too_many_entries"];
+  #|       const names = [];
+  #|       for (const name of entries) {
+  #|         if (name.startsWith(".") || !name.endsWith(suffix)) continue;
+  #|         if (names.length === limit) return [inventory ? "too_many_units" : "too_many_drop_ins"];
+  #|         names.push(name);
+  #|       }
+  #|       names.sort();
+  #|       return ["listed", ...names];
   #|     }
   #|     if (operation === "read" && kind === "file") {
   #|       const fd = fs.openSync(current, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));

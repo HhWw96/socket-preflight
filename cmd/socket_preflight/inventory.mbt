@@ -56,7 +56,7 @@ fn inventory(root : String) -> InventoryReport {
             let locations = by_name.get(name).unwrap_or([])
             locations.push({ path, kind, modeled_path: index == 0, })
             by_name[name] = locations
-            if kind == "missing" || kind == "io_error" {
+            if kind != "file" && kind != "directory" && kind != "link" && kind != "other" {
               issues.push(
                 @preflight.uncovered(
                   "inventory_entry_unavailable",
