@@ -22,6 +22,16 @@ def checked_stat(path):
     return info
 
 
+def exact_child(directory, name):
+    entries = list(islice(directory.iterdir(), MAX_ENTRIES + 1))
+    if len(entries) > MAX_ENTRIES:
+        raise ValueError("Snapshot directory exceeds the entry limit")
+    for entry in entries:
+        if entry.name == name:
+            return entry
+    raise ValueError(f"Path component does not exist with the exact spelling: {name!r}")
+
+
 def snapshot_entries(directory, prefix=""):
     entries = list(islice(directory.iterdir(), MAX_ENTRIES + 1))
     if len(entries) > MAX_ENTRIES:
@@ -105,12 +115,10 @@ def stage_directories(directory, roots):
             continue
         path = directory
         for part in relative.split("/"):
-            path = path / part
+            path = exact_child(path, part)
             info = checked_stat(path)
             if not stat.S_ISDIR(info.st_mode):
                 raise ValueError(f"Stage root is not a directory: {relative!r}")
-        if path.resolve(strict=True).relative_to(directory).as_posix() != relative:
-            raise ValueError(f"Stage root spelling differs from the plan: {relative!r}")
         selected.append((path, relative, info))
     return selected
 
@@ -124,7 +132,7 @@ def stage_entries(directories):
 def create_plan_bundle(plan, output):
     checked_stat(plan.parent)
     directory = plan.parent.resolve(strict=True)
-    plan = directory / plan.name
+    plan = exact_child(directory, plan.name)
     info = checked_stat(plan)
     if not stat.S_ISREG(info.st_mode):
         raise ValueError("--plan must point to a regular JSON file")

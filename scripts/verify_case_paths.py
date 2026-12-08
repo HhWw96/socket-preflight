@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 from extended_cases import ADMIN, VENDOR, PAIR, case_path_cases, listener
+from release_version import package_version
 from verify_cli import put
 
 
@@ -91,6 +92,35 @@ def verify(archive, workspace):
                      "--ipv6", "enabled", *PAIR, code=1)
     assert comparison["complete"] and len(comparison["new_conflicts"]) == 1
     checks["compare-literal-case"] = {"exit_code": 1, "new_conflicts": 1}
+
+    if package_version(cli) >= (0, 1, 3):
+        stage = workspace / "deployment" / "Retained" / "Stage"
+        stage.mkdir(parents=True)
+        plan_file = workspace / "case-plan.json"
+        plan = {"schema_version": 2, "environment": {"ipv6": "enabled", "bindv6only": "0"},
+                "baseline": {"root": ".", "units": []}, "candidate": {"root": ".", "units": []},
+                "checkpoints": []}
+        for label, directory, code in (
+            ("stage-relative-exact", "deployment/Retained/Stage", 0),
+            ("stage-absolute-exact", str(stage), 0),
+            ("stage-relative-wrong-ancestor", "deployment/retained/Stage", 3),
+            ("stage-relative-wrong-leaf", "deployment/Retained/stage", 3),
+            ("stage-absolute-wrong-leaf", str(stage.with_name("stage")), 3),
+        ):
+            plan["candidate"]["root"] = directory
+            plan_file.write_text(json.dumps(plan), encoding="utf-8")
+            result = run("rollout", "--plan", str(plan_file), code=code)
+            if code:
+                assert "Stage root" in result["issues"][0]["message"], result
+            checks[label] = {"exit_code": code}
+        plan["candidate"]["root"] = "."
+        plan["checkpoints"] = [{"name": "verify", "root": "deployment/retained/Stage", "units": []}]
+        plan_file.write_text(json.dumps(plan), encoding="utf-8")
+        rejected = run("rollout", "--plan", str(plan_file), code=3)
+        assert "verify: Stage root" in rejected["issues"][0]["message"]
+        checks["checkpoint-root-spelling"] = {"exit_code": 3}
+        run("rollout", "--plan", str(plan_file.with_name("Case-plan.json")), code=3)
+        checks["plan-file-spelling"] = {"exit_code": 3}
 
     if case_sensitive:
         siblings = workspace / "case-distinct-siblings"

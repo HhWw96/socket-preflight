@@ -50,7 +50,7 @@ def verify_summaries(script, receipts):
     return results
 
 
-def verify_plan_packaging(pack, workspace, inputs, run, checks):
+def verify_plan_packaging(pack, workspace, inputs, run, checks, exact_spelling):
     def package(mode, source, output, expected=0):
         proc = subprocess.run([sys.executable, pack, mode, source, "--output", output],
                               capture_output=True, timeout=30)
@@ -129,6 +129,16 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks):
     assert not rejected.exists()
     checks["plan-zip-paths-and-no-overwrite"] = {"pass": True}
 
+    if exact_spelling:
+        for stage in ("Before", "before/Retired", "BEFORE/retired"):
+            plan_file.write_text(json.dumps({**named, "candidate": {"root": stage, "units": []}}), encoding="utf-8")
+            package("--plan", plan_file, rejected, 3)
+            assert not rejected.exists()
+        plan_file.write_text(json.dumps(named), encoding="utf-8")
+        package("--plan", plan_file.with_name("Upgrade.json"), rejected, 3)
+        assert not rejected.exists()
+        checks["plan-zip-literal-name-validation"] = {"pass": True}
+
     link = source / "linked-stage"
     try:
         link.symlink_to(source / "before", target_is_directory=True)
@@ -182,7 +192,7 @@ def verify(release, inputs):
         bad = inputs / "debian-bad.zip"
         fixed = inputs / "debian-fixed.zip"
         if package_version(entry) >= (0, 0, 28):
-            verify_plan_packaging(pack, root, inputs, run, checks)
+            verify_plan_packaging(pack, root, inputs, run, checks, package_version(entry) >= (0, 1, 3))
         result = run("bad", bad, 1)
         finding, = result["rollout"]["transition"]["new_conflicts"]
         assert finding["code"] == "dual_stack_overlap"
@@ -288,6 +298,22 @@ def verify(release, inputs):
         variant("escape_member", [("../escaped", b"test")])
         assert not (root / "escaped").exists()
         variant("case_fold_directory", [("Before/test.txt", b"test")])
+        if package_version(entry) >= (0, 1, 3):
+            variant("case-mismatched-stage-root", updated_plan={
+                **plan, "candidate": {**plan["candidate"], "root": plan["candidate"]["root"].upper()},
+            })
+            from runpy import run_path
+            materialized = run_path(str(gate))["verify_materialized_paths"]
+            image = root / "materialized-test"
+            image.mkdir()
+            (image / "Snapshot").write_bytes(b"fixture")
+            materialized(image, {"snapshot": ("Snapshot", False)})
+            try:
+                materialized(image, {"snapshot": ("snapshot", False)})
+            except ValueError:
+                checks["materialized-literal-paths"] = {"pass": True}
+            else:
+                raise AssertionError("A materialized spelling mismatch was accepted")
         variant("duplicate", [("plan.json", entries["plan.json"])])
         variant("type_collision", [("before", b"test")])
         variant("device_name", [("notes/CON.txt", b"test")])

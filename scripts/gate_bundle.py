@@ -84,6 +84,27 @@ def index_bundle(archive):
     return paths, resolved
 
 
+def verify_materialized_paths(directory, paths):
+    expected = dict(paths.values())
+    seen = set()
+    pending = [(directory, "")]
+    while pending:
+        parent, prefix = pending.pop()
+        for entry in parent.iterdir():
+            name = prefix + entry.name
+            info = entry.lstat()
+            is_directory = stat.S_ISDIR(info.st_mode)
+            reparse = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            if (name not in expected or expected[name] != is_directory or reparse
+                    or not (is_directory or stat.S_ISREG(info.st_mode))):
+                raise ValueError(f"Extracted path differs from the ZIP index: {name!r}")
+            seen.add(name)
+            if is_directory:
+                pending.append((entry, name + "/"))
+    if seen != expected.keys():
+        raise ValueError("Extracted snapshot is missing literal ZIP paths")
+
+
 def extract_bundle(data, directory):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         paths, entries = index_bundle(archive)
@@ -93,7 +114,9 @@ def extract_bundle(data, directory):
                 target.mkdir(parents=True, exist_ok=True)
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(archive.read(member))
+                with target.open("xb") as output:
+                    output.write(archive.read(member))
+    verify_materialized_paths(directory, paths)
     return paths
 
 

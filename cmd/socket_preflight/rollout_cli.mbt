@@ -7,8 +7,23 @@ extern "js" fn split_plan_path(file : String) -> FixedArray[String] =
   #| }
 
 ///|
-extern "js" fn resolve_stage_root(directory : String, root : String) -> String =
-  #| (directory, root) => process.getBuiltinModule("node:path").resolve(directory, root)
+extern "js" fn stage_root_reference(directory : String, root : String) -> FixedArray[String] =
+  #| (directory, root) => {
+  #|   const path = process.getBuiltinModule("node:path");
+  #|   if (path.parse(root).root && !path.isAbsolute(root)) return ["", "", ""];
+  #|   const resolved = path.resolve(directory, root);
+  #|   if (path.isAbsolute(root)) {
+  #|     if (resolved === directory) return [directory, "", resolved];
+  #|     const prefix = directory.endsWith(path.sep) ? directory : directory + path.sep;
+  #|     const anchor = resolved.startsWith(prefix) ? directory : path.parse(resolved).root;
+  #|     const parts = resolved.slice(anchor.length).split(path.sep).filter(Boolean);
+  #|     return [anchor, parts.join("/"), resolved];
+  #|   }
+  #|   let anchor = directory;
+  #|   const parts = path.normalize(root).split(path.sep).filter(part => part && part !== ".");
+  #|   while (parts[0] === "..") { anchor = path.dirname(anchor); parts.shift(); }
+  #|   return [anchor, parts.join("/"), resolved];
+  #| }
 
 ///|
 fn load_plan_stage(
@@ -41,7 +56,15 @@ fn load_plan_stage(
     units.push(unit)
   }
   units.sort()
-  let resolved = resolve_stage_root(directory, root)
+  let reference = stage_root_reference(directory, root)
+  if reference[0].is_empty() {
+    return Err("\{label}: Ambiguous stage root.")
+  }
+  let kind = probe(open_probe(reference[0]), reference[1], "kind")[0]
+  if kind != "directory" {
+    return Err("\{label}: Stage root must match an existing directory exactly (\{kind}).")
+  }
+  let resolved = reference[2]
   roots[label] = resolved
   match load_snapshot(resolved, units, budget~) {
     Ok(inputs) => Ok(inputs)
