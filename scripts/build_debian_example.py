@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import tarfile
 from urllib.request import urlopen
 import zipfile
@@ -13,6 +14,18 @@ import zipfile
 
 VENDOR = "usr/lib/systemd/system/"
 OVERRIDE = "etc/systemd/system/ssh.socket.d/20-move-port.conf"
+ROOT = Path(__file__).resolve().parents[1]
+COMMON_LICENSES = {
+    "LGPL-2.1": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "CC0-1.0": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+}
+LICENSE_SOURCE = {
+    "package": "base-files",
+    "version": "13.8+deb13u8",
+    "architecture": "amd64",
+    "url": "https://deb.debian.org/debian/pool/main/b/base-files/base-files_13.8%2Bdeb13u8_amd64.deb",
+    "sha256": "f5a0546098f38bad5843380521781fe7214e5a283d3bed63f79c505545f262af",
+}
 PACKAGES = {
     "cockpit-ws": {
         "version": "337-1+deb13u2",
@@ -21,6 +34,7 @@ PACKAGES = {
         "sha256": "f74347e89be9f25da9645f2975cb9d8227333c2461782bd701b6cf9fcc43ff1c",
         "unit": "cockpit.socket",
         "unit_sha256": "96adc7b29940859acac3ec3464720917b86392a28ff5a200d1f89a9f40aa21f5",
+        "copyright_sha256": "0d80f01f7b3a9f48a9c3d72ad98d376670d31c030156c42c701d241c764954e6",
     },
     "openssh-server": {
         "version": "1:10.0p1-7+deb13u4",
@@ -37,6 +51,64 @@ PACKAGES = {
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def load_common_licenses(root=ROOT):
+    texts = {}
+    for name, digest in COMMON_LICENSES.items():
+        path = root / f"LICENSE-{name}"
+        content = path.read_bytes()
+        if sha(content) != digest:
+            raise ValueError(f"Full license text does not match the Debian lock: {path}")
+        texts[name] = content
+    return texts
+
+
+def license_provenance():
+    return {
+        name: {
+            "archive_member": f"notices/LICENSE-{name}",
+            "source_member": f"./usr/share/common-licenses/{name}",
+            "sha256": digest,
+            "source_package": LICENSE_SOURCE,
+        }
+        for name, digest in COMMON_LICENSES.items()
+    }
+
+
+def verify_sample_licenses(data, texts):
+    """Require the original notices and every referenced common-license text."""
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        names = bundle.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate sample ZIP members")
+
+        def read(name):
+            if name not in names:
+                raise ValueError(f"Missing license or provenance member: {name}")
+            return bundle.read(name)
+
+        references = set()
+        for package, spec in PACKAGES.items():
+            member = f"notices/{package}.txt"
+            notice = read(member)
+            if sha(notice) != spec["copyright_sha256"]:
+                raise ValueError(f"Copyright notice does not match the Debian lock: {member}")
+            references.update(match.decode("ascii") for match in
+                              re.findall(rb"/usr/share/common-licenses/([A-Za-z0-9.-]+)", notice))
+        if references != set(COMMON_LICENSES):
+            raise ValueError(f"Unexpected common-license references: {sorted(references)}")
+        result = {}
+        for name, expected in license_provenance().items():
+            member = expected["archive_member"]
+            content = read(member)
+            if content != texts[name] or sha(content) != expected["sha256"]:
+                raise ValueError(f"Full license text does not match the Debian lock: {member}")
+            result[member] = {"sha256": sha(content), "bytes": len(content)}
+        provenance = json.loads(read("provenance.json"))
+        if not isinstance(provenance, dict) or provenance.get("common_licenses") != license_provenance():
+            raise ValueError("Common-license provenance does not match the Debian lock")
+        return result
 
 
 def data_tar(package):
@@ -82,8 +154,8 @@ def read_package(name, spec, local):
             else:
                 with (local / notice_url.rsplit("/", 1)[1]).open("rb") as source:
                     notice = source.read(65537)
-            if sha(notice) != spec["copyright_sha256"]:
-                raise ValueError(f"Copyright file does not match the lock: {name}")
+    if sha(notice) != spec["copyright_sha256"]:
+        raise ValueError(f"Copyright file does not match the lock: {name}")
     if sha(unit) != spec["unit_sha256"]:
         raise ValueError(f"Unit bytes differ from the lock: {name}")
     metadata = {**spec, "url": url, "architecture": "amd64", "copyright_sha256": sha(notice)}
@@ -111,6 +183,7 @@ def write_bundle(path, entries):
 
 
 def build(output, local):
+    texts = load_common_licenses()
     cockpit, cockpit_notice, cockpit_source = read_package("cockpit-ws", PACKAGES["cockpit-ws"], local)
     ssh, ssh_notice, ssh_source = read_package("openssh-server", PACKAGES["openssh-server"], local)
     plan = {
@@ -130,11 +203,17 @@ def build(output, local):
         "after/" + OVERRIDE: override(9090),
         "notices/cockpit-ws.txt": cockpit_notice,
         "notices/openssh-server.txt": ssh_notice,
-        "provenance.json": (json.dumps({"packages": sources, "experiment_overlay": OVERRIDE}, indent=2) + "\n").encode(),
+        "provenance.json": (json.dumps({"packages": sources, "experiment_overlay": OVERRIDE,
+                                        "common_licenses": license_provenance()}, indent=2) + "\n").encode(),
     }
+    common.update({f"notices/LICENSE-{name}": content for name, content in texts.items()})
     output.mkdir(parents=True, exist_ok=True)
-    return {name: write_bundle(output / name, {**common, "overlap/" + OVERRIDE: override(port)})
-            for name, port in (("debian-bad.zip", 9090), ("debian-fixed.zip", 19091))}
+    results = {}
+    for name, port in (("debian-bad.zip", 9090), ("debian-fixed.zip", 19091)):
+        path = output / name
+        results[name] = write_bundle(path, {**common, "overlap/" + OVERRIDE: override(port)})
+        verify_sample_licenses(path.read_bytes(), texts)
+    return results
 
 
 def main():

@@ -63,6 +63,8 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks, version):
         source = workspace / f"selected-source-{case}"
         with zipfile.ZipFile(inputs / f"debian-{case}.zip") as sample:
             sample.extractall(source)
+            metadata = {name: sample.read(name) for name in sample.namelist()
+                        if name == "provenance.json" or name.startswith("notices/") and not name.endswith("/")}
         plan_file = source / "upgrade.json"
         plan_bytes = (source / "plan.json").read_bytes()
         plan_file.write_bytes(plan_bytes)
@@ -79,7 +81,12 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks, version):
         package("--plan", plan_file, artifact)
         with zipfile.ZipFile(artifact) as archive:
             assert archive.read("plan.json") == plan_bytes
-            assert all(name == "plan.json" or name.split("/", 1)[0] in {"before", "overlap", "after"}
+            allowed = {"before", "overlap", "after"}
+            if version >= (0, 1, 7):
+                allowed.update({"notices", "provenance.json"})
+                assert metadata and set(metadata) <= set(archive.namelist())
+                assert all(archive.read(name) == data for name, data in metadata.items())
+            assert all(name == "plan.json" or name.split("/", 1)[0] in allowed
                        for name in archive.namelist())
         receipt = run(f"plan-zip-{case}", artifact, code)
         if code:
@@ -100,6 +107,11 @@ def verify_plan_packaging(pack, workspace, inputs, run, checks, version):
         inside = source / "before/generated.zip"
         package("--plan", plan_file, inside, 3)
         assert not inside.exists()
+        if version >= (0, 1, 7):
+            inside_notice = source / "notices/generated.zip"
+            package("--plan", plan_file, inside_notice, 3)
+            assert not inside_notice.exists()
+            checks["plan-zip-preserves-licenses-" + case] = {"pass": True}
 
     original = json.loads(plan_bytes)
     empty = source / "before/retired"

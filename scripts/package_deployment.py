@@ -2,7 +2,7 @@
 """Build a deterministic deployment ZIP from a directory or a rollout plan."""
 
 import argparse
-from itertools import islice
+from itertools import chain, islice
 import os
 from pathlib import Path
 import stat
@@ -120,6 +120,23 @@ def stage_entries(directories):
         yield from snapshot_entries(path, relative + "/")
 
 
+def plan_metadata(directory, plan):
+    """Keep conventional source/notice metadata even outside the planned stages."""
+    entries = list(islice(directory.iterdir(), MAX_ENTRIES + 1))
+    if len(entries) > MAX_ENTRIES:
+        raise ValueError("Snapshot directory exceeds the entry limit")
+    present = {path.name: path for path in entries if path.name != plan.name}
+    extra_roots = [("notices", "notices")] if "notices" in present else []
+    extra_files = []
+    if "provenance.json" in present:
+        path = present["provenance.json"]
+        info = checked_stat(path)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("provenance.json must be a regular file")
+        extra_files.append((path, path.name, info))
+    return extra_roots, extra_files
+
+
 def create_plan_bundle(plan, output):
     plan = exact_source(plan)
     checked_stat(plan.parent)
@@ -132,18 +149,19 @@ def create_plan_bundle(plan, output):
         raise ValueError("plan.json exceeds 256 KiB")
     plan_data = read_snapshot_file(plan, info)
     roots, _ = plan_stage_roots(plan_data)
-    directories = stage_directories(directory, roots)
+    extra_roots, extra_files = plan_metadata(directory, plan)
+    directories = stage_directories(directory, roots + extra_roots)
     output = output.parent.resolve(strict=True) / output.name
     if any(output.is_relative_to(path) for path, _, _ in directories):
-        raise ValueError("Keep the output ZIP outside the selected stage directories")
-    return write_bundle(stage_entries(directories), output, plan_data)
+        raise ValueError("Keep the output ZIP outside the selected stage and notice directories")
+    return write_bundle(chain(stage_entries(directories), extra_files), output, plan_data)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--input", type=Path, help="archive a prepared directory containing plan.json")
-    source.add_argument("--plan", type=Path, help="archive a plan file and its declared stage directories")
+    source.add_argument("--plan", type=Path, help="archive declared stage directories, notices and provenance")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:

@@ -25,6 +25,7 @@ def main():
     compiler = ["--moon", args.moon] if args.moon else []
     run("build.py", *compiler)
     archive = ROOT / "dist" / f"socket-preflight-v{module_version()}.zip"
+    run("verify_licenses.py", archive, "--report", reports / "licenses.json")
     release_report = reports / "release.json"
     run("verify_release.py", archive, "--report", release_report)
     run("verify_bundle_gate.py", archive, "--inputs", ROOT / "verification/debian",

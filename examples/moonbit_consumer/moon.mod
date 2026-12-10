@@ -1,7 +1,7 @@
 name = "example/socket-rollout-gate"
 
 import {
-  "HhWw96/socket-preflight@0.1.6",
+  "HhWw96/socket-preflight@0.1.7",
 }
 
 preferred_target = "js"

@@ -11,10 +11,13 @@ import subprocess
 import zipfile
 
 from release_version import VERSION_PATTERN
+from build_debian_example import COMMON_LICENSES, load_common_licenses, verify_sample_licenses
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCUMENTS = ("README.md", "CHANGELOG.md", "LICENSE", "LICENSE-APACHE-2.0", "NOTICE-MOONBIT-CORE", "THIRD_PARTY.md")
+DOCUMENTS = ("README.md", "CHANGELOG.md", "LICENSE", "LICENSE-APACHE-2.0", "NOTICE-MOONBIT-CORE", "THIRD_PARTY.md",
+             *(f"LICENSE-{name}" for name in COMMON_LICENSES))
+DEBIAN_SAMPLES = ("debian-bad.zip", "debian-fixed.zip")
 
 
 def run(args, env):
@@ -48,6 +51,12 @@ def main():
     argparser = argparse.ArgumentParser(description=__doc__)
     argparser.add_argument("--moon", help="MoonBit executable path")
     args = argparser.parse_args()
+    try:
+        texts = load_common_licenses(ROOT)
+        for name in DEBIAN_SAMPLES:
+            verify_sample_licenses((ROOT / "verification/debian" / name).read_bytes(), texts)
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        raise SystemExit(f"Debian sample license validation failed: {error}") from error
     moon = moon_command(args.moon)
     node = shutil.which("node")
     if not node:
@@ -85,7 +94,7 @@ def main():
     payload.append(("package_deployment.py", ROOT / "scripts/package_deployment.py"))
     payload.append(("deployment_pipeline.py", ROOT / "scripts/deployment_pipeline.py"))
     payload.append(("summarize_receipt.py", ROOT / "scripts/summarize_receipt.py"))
-    for name in ("debian-bad.zip", "debian-fixed.zip"):
+    for name in DEBIAN_SAMPLES:
         payload.append((f"samples/{name}", ROOT / "verification/debian" / name))
     for path in (ROOT / "examples").rglob("*"):
         if path.is_symlink():

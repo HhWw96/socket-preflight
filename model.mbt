@@ -1,5 +1,5 @@
 ///|
-pub let version : String = "0.1.6"
+pub let version : String = "0.1.7"
 
 ///|
 pub let max_units : Int32 = 64
