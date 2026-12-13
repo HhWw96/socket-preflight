@@ -13,6 +13,7 @@ import tempfile
 import time
 from zipfile import ZipFile
 
+from extended_cases import reset_matrix
 from gate_bundle import extract_bundle, read_bounded, sha
 from verify_debian_systemd import STAGES, STUB, verify_stage
 from verify_extended_systemd import probe_bind
@@ -285,6 +286,17 @@ def verify_release(release, digest, out):
                                       int(mode == "0"), {(name, 2) for name in endpoints},
                                       retained=staged_environments and mode == "1"))
             emit(rows[-1])
+        if release_version >= (0, 1, 9):
+            for label, files, endpoints, expected, key in reset_matrix():
+                row = run_controlled(cli, work / label, label, files, endpoints, "0", expected,
+                                     {("20-migrate.conf", 3), ("peer.socket", 2)})
+                unit = next(u for u in row["scan"]["units"] if u["name"] == "move.socket")
+                reset, = unit["resets"]
+                assert reset["key"] == key and len(reset["cleared"]) == 1
+                assert reset["cleared"][0]["source"]["path"] == VENDOR + "move.socket"
+                assert len(row["attempts"]) == 2 * REPETITIONS
+                rows.append(row)
+                emit(row)
         if staged_environments:
             a = {"ipv6": "enabled", "bindv6only": "1"}
             b = {"ipv6": "enabled", "bindv6only": "0"}
@@ -304,7 +316,8 @@ def verify_release(release, digest, out):
         if release_version >= (0, 0, 27):
             emit(verify_binding_reconfiguration(cli, work, selective=release_version >= (0, 0, 29)))
     count = sum(len(row["attempts"]) for row in rows)
-    passed = count == 30 and all(row["pass"] for row in rows)
+    expected_attempts = 54 if release_version >= (0, 1, 9) else 30
+    passed = count == expected_attempts and all(row["pass"] for row in rows)
     emit({"scenarios": len(rows), "attempts": count, "pass": passed})
     return 0 if passed else 1
 

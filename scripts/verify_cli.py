@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from extended_cases import cases, listener
+from extended_cases import cases, listener, reset_matrix
 from verify_systemd import example_variants, read_samples
 
 
@@ -78,6 +78,22 @@ def main():
         assert version_proc.returncode == 0 and version == f"SocketPreflight {entry.stem.removeprefix('socket-preflight-')}"
         release_version = package_version(entry)
         samples = workspace / "examples"
+        if release_version >= (0, 1, 9):
+            for label, files, endpoints, code, reset_key in reset_matrix():
+                tree = workspace / label
+                for name, text in files.items():
+                    put(tree, name, text)
+                row = scan(label, tree, code, "--ipv6", "enabled", units=tuple(endpoints), conflicts=code)
+                assert {unit["name"]: [x["endpoint"] for x in unit["comparable_listeners"]]
+                        for unit in row["units"]} == endpoints
+                moving = next(unit for unit in row["units"] if unit["name"] == "move.socket")
+                reset, = moving["resets"]
+                cleared, = reset["cleared"]
+                assert reset["key"] == reset_key and reset["source"]["line"] == 2
+                assert cleared["source"]["path"] == VENDOR + "move.socket"
+                assert moving["active_listen"][0]["source"]["line"] == 3
+                assert cleared["value"] != endpoints["move.socket"][0]
+
         conflicted = scan("shipped-bad-snapshot", samples / "conflict", 1, "--ipv6", "enabled", conflicts=1)
         item = conflicted["conflicts"][0]
         assert item["code"] == "dual_stack_overlap"

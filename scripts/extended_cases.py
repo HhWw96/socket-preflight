@@ -95,3 +95,19 @@ def case_path_cases():
     yield Case("exact-uppercase-unit-and-drop-in", "filename-case", exact_units,
                {**exact, selected: relocate}, (("127.0.0.1:45391",), ("127.0.0.1:45392",)),
                ((), (selected,)), "coexist")
+
+def reset_matrix():
+    """Paired positive/negative controls for a single cross-type reset."""
+    for key in ("ListenStream", "ListenDatagram"):
+        for conflict in (False, True):
+            label = f"reset-{key}-{'conflict' if conflict else 'clear'}"
+            peer, old = "127.0.0.1:45401", "127.0.0.2:45401"
+            incoming = "0.0.0.0:45401" if conflict else old
+            original = old if conflict else "0.0.0.0:45401"
+            files = {
+                VENDOR + "peer.socket": f"[Socket]\nListenStream={peer}\n",
+                VENDOR + "move.socket": f"[Socket]\nListenStream={original}\n",
+                ADMIN + "move.socket.d/20-migrate.conf":
+                    f"[Socket]\n{key}=\nListenStream={incoming}\n",
+            }
+            yield label, files, {"peer.socket": [peer], "move.socket": [incoming]}, int(conflict), key
