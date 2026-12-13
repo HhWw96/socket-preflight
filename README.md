@@ -1,19 +1,21 @@
-# SocketPreflight v0.1.11
+# SocketPreflight v0.2.0
 
 SocketPreflight 在部署前检查拟同时启动的 systemd `.socket` 单元。它从配置快照选出生效的主文件和 drop-in，计算 TCP 监听地址，报告同一单元内或不同单元间争抢端口的两条配置及其生效行号。
 
-按三分钟演示下载并校验发行包，运行冲突与修正两份部署 ZIP，对照配置行和放行回执。[三分钟演示](DEMO.md) · [v0.1.6 GitHub 演练记录](https://github.com/HhWw96/socket-preflight/releases/download/v0.1.6/hosted-replays.json) · [v0.1.6 真实 systemd 实测](https://github.com/HhWw96/socket-preflight/releases/download/v0.1.6/systemd-matrix.json)
+**三分钟复现**　两份方案的最终配置相同，差别在于 SSH 与 Cockpit 共存期间使用的端口。示例中 SSH 提前占用 Cockpit 的 TCP 9090，门禁返回 1 并给出双方配置行。共存期间临时使用 19091，门禁返回 0。复用已放行的回执交付另一份 ZIP 时返回 3。
+
+[演示步骤](DEMO.md) · [公开包验证](https://github.com/HhWw96/socket-preflight/releases/download/v0.2.0/release-checks.json) · [真实 systemd 对照](https://github.com/HhWw96/socket-preflight/releases/download/v0.2.0/systemd-matrix.json) · [五条 GitHub Actions 演练](https://github.com/HhWw96/socket-preflight/releases/download/v0.2.0/hosted-replays.json)
 
 ## 发布与安装
 
-当前版本提供 GitHub CLI 发行包和 Mooncakes 模块。两者都可按版本获取。较早的二进制包可从发行历史下载。[GitHub v0.1.11](https://github.com/HhWw96/socket-preflight/releases/tag/v0.1.11) · [Mooncakes](https://mooncakes.io/docs/HhWw96/socket-preflight@0.1.11/)
+当前版本提供 GitHub CLI 发行包和 Mooncakes 模块。两者都可按版本获取。较早的二进制包可从发行历史下载。[GitHub v0.2.0](https://github.com/HhWw96/socket-preflight/releases/tag/v0.2.0) · [Mooncakes](https://mooncakes.io/docs/HhWw96/socket-preflight@0.2.0/)
 
 项目原创实现采用 MIT 许可证。Debian 示例中原始单元仍按上游许可分发；两份示例 ZIP 各自随附原版权声明和 LGPL 2.1、CC0 1.0 完整文本，发行 ZIP 根目录也包含两份全文。[MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY.md) · [LGPL 2.1 全文](LICENSE-LGPL-2.1) · [CC0 1.0 全文](LICENSE-CC0-1.0)
 
 在 MoonBit 项目中安装当前版本。
 
 ```text
-moon add HhWw96/socket-preflight@0.1.11
+moon add HhWw96/socket-preflight@0.2.0
 ```
 
 ## 在 MoonBit 中预览需要重建的监听
@@ -29,18 +31,18 @@ moon run --target js --deny-warn .
 
 ## 运行
 
-从导出目录发现 `.socket` 文件时，运行 `node socket-preflight-v0.1.11.cjs inventory --root examples/conflict --json`。清单列出候选名称、每个片段的路径和类型，以及该路径是否参与扫描。它只读取目录和文件类型，单元是否会启动仍由部署计划决定。退出码 `2` 表示某些目录或条目无法读取，已发现的候选仍保留。
+从导出目录发现 `.socket` 文件时，运行 `node socket-preflight-v0.2.0.cjs inventory --root examples/conflict --json`。清单列出候选名称、每个片段的路径和类型，以及该路径是否参与扫描。它只读取目录和文件类型，单元是否会启动仍由部署计划决定。退出码 `2` 表示某些目录或条目无法读取，已发现的候选仍保留。
 
 解压发行包，在解压目录用 Node.js 24 运行。示例中的 `public.socket` 监听 `[::]:45391`，并允许 IPv4 共用 IPv6 监听。`admin.socket` 的配置覆盖另外加入了 `127.0.0.1:45391`。
 
 ```text
-node socket-preflight-v0.1.11.cjs scan --root examples/conflict --ipv6 enabled admin.socket public.socket
+node socket-preflight-v0.2.0.cjs scan --root examples/conflict --ipv6 enabled admin.socket public.socket
 ```
 
 程序退出 `1`，指出 `etc/systemd/system/admin.socket.d/20-site.conf:2` 和 `usr/lib/systemd/system/public.socket:5`。同名但低优先级的 `20-site.conf` 不参与判定。下面的对照样本用 `90-reset.conf` 清除 admin 之前的两个监听地址，再加一个新端口。退出 `0`，输出重置发生的位置。
 
 ```text
-node socket-preflight-v0.1.11.cjs scan --root examples/fixed --ipv6 enabled admin.socket public.socket
+node socket-preflight-v0.2.0.cjs scan --root examples/fixed --ipv6 enabled admin.socket public.socket
 ```
 
 加 `--json` 可接入流水线。JSON 包含 `schema_version: 1`、选中的文件、被覆盖的文件、被清除的原始监听、可比较端点、冲突及未覆盖条件。每个冲突给出两侧规范化地址和从 1 开始的行号。跨物理行的配置另带结束行号。
@@ -57,7 +59,7 @@ node socket-preflight-v0.1.11.cjs scan --root examples/fixed --ipv6 enabled admi
 `compare` 以同一组单元及目标内核设置比较部署前后的两个快照。下例模拟把修正后的快照换成有冲突的候选，退出 `1`。互换两个路径，已消除的冲突仍显示来源，命令退出 `0`。
 
 ```text
-node socket-preflight-v0.1.11.cjs compare --baseline examples/fixed --candidate examples/conflict --ipv6 enabled --json admin.socket public.socket
+node socket-preflight-v0.2.0.cjs compare --baseline examples/fixed --candidate examples/conflict --ipv6 enabled --json admin.socket public.socket
 ```
 
 结果包含 `new_conflicts`、`existing_conflicts`、`resolved_conflicts` 和两份扫描报告。按单元和规范化的绑定地址逐对匹配，保留配对次数。移动配置行或改变等价地址写法不会产生新的发现。同一地址重复监听从两条增至三条时，冲突从一对增至三对，新增两对会阻止放行。配对按加载顺序匹配，行号用于定位，不推断哪一行由谁新增。如果某个配对的另一侧没有足够证据，差异留在 `uncertain_new` 或 `uncertain_resolved`。详情截断也会使比较不完整。
@@ -66,15 +68,15 @@ node socket-preflight-v0.1.11.cjs compare --baseline examples/fixed --candidate 
 
 主机网络设置也可单独比较。对 `compare` 传入 `--candidate-ipv6` 或 `--candidate-bindv6only` 即可覆盖候选环境，基线继续使用原来的环境选项。即使两份配置相同，也能检查将 `net.ipv6.bindv6only` 从 `1` 改为 `0` 是否引入双栈重叠。目标值未知且会影响判定时，结果仍为未确定。MoonBit 提供显式的 `compare_target_reports` 接口，常规 `compare_reports` 继续要求两侧使用同环境。
 
-代码审查可对 `scan` 或 `compare` 使用 `--sarif` 输出 SARIF 2.1.0。例如从工作区根目录执行 `node socket-preflight-v0.1.11.cjs compare --baseline examples/fixed --candidate examples/conflict --ipv6 enabled --sarif admin.socket public.socket > preflight.sarif`。结果保留两处来源和各自的行号。比较输出包含新增冲突、待确认变化和覆盖问题。路径对应当前工作区，退出码沿用原命令。
+代码审查可对 `scan` 或 `compare` 使用 `--sarif` 输出 SARIF 2.1.0。例如从工作区根目录执行 `node socket-preflight-v0.2.0.cjs compare --baseline examples/fixed --candidate examples/conflict --ipv6 enabled --sarif admin.socket public.socket > preflight.sarif`。结果保留两处来源和各自的行号。比较输出包含新增冲突、待确认变化和覆盖问题。路径对应当前工作区，退出码沿用原命令。
 
 ## 部署切换阶段
 
 `rollout` 接受一份 UTF-8 JSON 计划，把候选和可选的共存阶段分别与部署前比较。旧单元和新单元分别能够监听，但在切换窗口同时启用会抢同一端口。两条命令分别退出 `1` 和 `0`。
 
 ```text
-node socket-preflight-v0.1.11.cjs rollout --plan examples/rollout/bad.json
-node socket-preflight-v0.1.11.cjs rollout --plan examples/rollout/fixed.json --json
+node socket-preflight-v0.2.0.cjs rollout --plan examples/rollout/bad.json
+node socket-preflight-v0.2.0.cjs rollout --plan examples/rollout/fixed.json --json
 ```
 
 使用 `rollout --plan <plan.json> --sarif` 可导出阶段名称、端口及冲突双方来源。采用 `require-clear` 时，阶段内已有的冲突也会标为错误。若监听是否重建仍待确认，报告列出受影响的阶段。与 `--json` 一样，SARIF 保留门禁退出码。
@@ -104,10 +106,10 @@ Schema 2 的基线、每个检查点和候选可单独设置 `environment`，填
 ```yaml
   preflight:
     needs: build
-    uses: HhWw96/socket-preflight/.github/workflows/preflight.yml@v0.1.11
+    uses: HhWw96/socket-preflight/.github/workflows/preflight.yml@v0.2.0
     with:
       deployment_artifact: deployment-input
-      release_tag: v0.1.11
+      release_tag: v0.2.0
       release_sha256: ${{ vars.SOCKET_PREFLIGHT_RELEASE_SHA256 }}
       receipt_artifact: socketpreflight-receipt
 ```
@@ -125,7 +127,7 @@ python package_deployment.py --plan workspace/rollout.json --output workspace/de
 将现有格式的 `plan.json` 放在部署 ZIP 根目录，阶段的 `root` 指向包内目录。在解压后的 SocketPreflight 发行包目录运行以下命令。需要 Python 3.10+ 和 Node.js 24。
 
 ```text
-python gate_bundle.py --bundle deployment.zip --cli socket-preflight-v0.1.11.cjs --report receipt.json
+python gate_bundle.py --bundle deployment.zip --cli socket-preflight-v0.2.0.cjs --report receipt.json
 ```
 
 门禁在独立临时目录解包，用 MoonBit CLI 检查计划。回执记录实际读取的 ZIP 和 CLI 的 SHA-256、退出码及完整的 `rollout` JSON。退出 `0` 表示回执已写入且可放行，`1` 表示新增冲突，`2` 表示覆盖不足，`3` 表示输入、执行或回执写入失败。ZIP 上限为 32 MiB，最多 4096 条目，展开上限 64 MiB。目录、文件和阶段路径使用可携带的 ASCII 文件名。
@@ -133,8 +135,8 @@ python gate_bundle.py --bundle deployment.zip --cli socket-preflight-v0.1.11.cjs
 发行包中的 `samples` 已包含两份锁定的 Debian 示例。解压后可执行本地流水线演练，每个 `--out` 使用新目录。
 
 ```text
-python deployment_pipeline.py run --bundle samples/debian-bad.zip --cli socket-preflight-v0.1.11.cjs --out run-bad
-python deployment_pipeline.py run --bundle samples/debian-fixed.zip --cli socket-preflight-v0.1.11.cjs --out run-fixed
+python deployment_pipeline.py run --bundle samples/debian-bad.zip --cli socket-preflight-v0.2.0.cjs --out run-bad
+python deployment_pipeline.py run --bundle samples/debian-fixed.zip --cli socket-preflight-v0.2.0.cjs --out run-fixed
 ```
 
 坏例退出 `1` 并保留回执。修正版再次核对部署 ZIP 和工具 SHA-256 后生成 `would-deploy.json`。该记录代表演练放行。仓库源码中的 GitHub Actions 工作流以指定的发布标签和发行包 SHA-256 为输入，分别可运行 `bad` 和 `fixed`。门禁步骤失败时下游作业跳过，门禁回执仍可下载。
@@ -146,8 +148,8 @@ python deployment_pipeline.py run --bundle samples/debian-fixed.zip --cli socket
 `examples/rollout` 包含依据公开故障重建的部署前、共存、部署后和修正快照。用下面两条命令单独检查共存窗口，预期先退出 `1`，再退出 `0`。 [systemd #14044](https://github.com/systemd/systemd/issues/14044)
 
 ```text
-node socket-preflight-v0.1.11.cjs scan --root examples/rollout/overlap --ipv6 enabled legacy.socket next.socket
-node socket-preflight-v0.1.11.cjs scan --root examples/rollout/fixed --ipv6 enabled legacy.socket next.socket
+node socket-preflight-v0.2.0.cjs scan --root examples/rollout/overlap --ipv6 enabled legacy.socket next.socket
+node socket-preflight-v0.2.0.cjs scan --root examples/rollout/fixed --ipv6 enabled legacy.socket next.socket
 ```
 
 `--root` 应指向静态导出目录。将文件放在 `etc/systemd/system`、`run/systemd/system`、`usr/local/lib/systemd/system` 或 `usr/lib/systemd/system`，相对根目录保留这个结构。命令行列出的 1–64 个单元构成**一组会同时监听且位于同一网络命名空间的 system 单元**。只指定一个单元时，检查其生效监听之间的冲突，例如未清除原监听就追加覆盖相同地址的 drop-in。部署方负责选定单元并确认快照完整。请勿将活动主机根目录当作完整的离线快照。
@@ -175,6 +177,16 @@ node socket-preflight-v0.1.11.cjs scan --root examples/rollout/fixed --ipv6 enab
 sudo env CI=true python3 scripts/verify_systemd_runtime.py --disposable-vm --release-zip <发行ZIP> --sha256 <发行ZIP摘要> --report <新JSONL>
 ```
 
+## 一条命令复验已下载的发行包
+
+在与发行版同名的可信 Git 标签源码目录中，准备 Python 3.10+ 和 Node.js 24。从发行页下载 ZIP，并从可信渠道核对 SHA256SUMS 中该 ZIP 的 64 位摘要。把下方占位符替换为实际值，指定一个尚不存在的报告目录。此命令不用启动 systemd，也不要求安装 MoonBit。
+
+```text
+python scripts/verify_acceptance.py socket-preflight-v0.2.0.zip --sha256 <可信的64位十六进制摘要> --report-dir replay-020
+```
+
+脚本在执行包内代码前核对摘要，随后只用已核对的副本运行许可、CLI、切换、部署 ZIP、回执交付和文件名检查。通过后生成 acceptance.json，记录版本、ZIP 与 CLI 摘要、每项报告的 SHA-256 及平台跳过项。摘要不匹配或各组证据不一致时退出 3。该命令只验证下载包，源码编译、Mooncakes 安装、真实 systemd 启动是独立的验证步骤。
+
 ## 从源码构建与验证
 
 配置解析、覆盖顺序、地址规范化和冲突判定由 MoonBit 实现。Node.js 适配层只负责读取所选快照。源码构建不安装第三方包，使用 MoonBit 标准库。`select_files` 和 `analyze` 也可独立接受调用方提供的已导出文件。
@@ -183,9 +195,9 @@ sudo env CI=true python3 scripts/verify_systemd_runtime.py --disposable-vm --rel
 
 ```text
 python scripts/build.py
-python scripts/verify_cli.py dist/socket-preflight-v0.1.11.zip
-python scripts/benchmark.py dist/socket-preflight-v0.1.10.cjs dist/socket-preflight-v0.1.11.cjs --runs 7 --report local-benchmark.json
-python scripts/benchmark_core.py 0.1.10 0.1.11 --report core-benchmark.json
+python scripts/verify_cli.py dist/socket-preflight-v0.2.0.zip
+python scripts/benchmark.py dist/socket-preflight-v0.1.10.cjs dist/socket-preflight-v0.2.0.cjs --runs 7 --report local-benchmark.json
+python scripts/benchmark_core.py 0.1.10 0.2.0 --report core-benchmark.json
 ```
 
 两条基准命令为可选步骤，分别需要两份本地 CLI 和包含两个可信版本标签的完整 Git 仓库。内存基准用相同编译器从标签构建下游模块，对 512 条独立、重复及通配监听各预热 25 次，交替测量 9 轮，每轮调用 100 次。记录原始样本、中位数和冲突总数。
@@ -194,15 +206,15 @@ python scripts/benchmark_core.py 0.1.10 0.1.11 --report core-benchmark.json
 
 在单独可丢弃的 Linux VM 中，`sudo env CI=true python3 scripts/verify_systemd.py --disposable-vm` 以私有网络命名空间运行相同样本和变体，对照 `systemd-analyze verify`、manager 加载结果和真实监听。
 
-跨文件系统验证可运行 `python scripts/verify_case_paths.py dist/socket-preflight-v0.1.11.zip --report case-paths.json`。报告记录实际文件系统是否区分大小写，及各夹具的主文件、drop-in 顺序、端口与退出码。CI 比较各系统的共同检查结果；区分大小写时还检查同目录的大小写不同单元能独立选择。将两种文件系统的报告交给 `scripts/compare_case_reports.py` 可复核一致性。专用 Linux VM 还可用 `scripts/verify_case_systemd.py --disposable-vm --release-zip <发行ZIP> --sha256 <发行ZIP摘要> --report <新JSONL>` 逐例对照 systemd。
+跨文件系统验证可运行 `python scripts/verify_case_paths.py dist/socket-preflight-v0.2.0.zip --report case-paths.json`。报告记录实际文件系统是否区分大小写，及各夹具的主文件、drop-in 顺序、端口与退出码。CI 比较各系统的共同检查结果；区分大小写时还检查同目录的大小写不同单元能独立选择。将两种文件系统的报告交给 `scripts/compare_case_reports.py` 可复核一致性。专用 Linux VM 还可用 `scripts/verify_case_systemd.py --disposable-vm --release-zip <发行ZIP> --sha256 <发行ZIP摘要> --report <新JSONL>` 逐例对照 systemd。
 
 如果导出过程会合并不同大小写的文件，预检输入就不再是完整的 Linux 快照。请保留原始部署 ZIP 或在 Linux 文件系统上制作完整导出；包处理会拒绝无法移植的大小写冲突。
 
-在项目源码目录，Windows 和 Linux 可用同一条命令核对发给用户的 ZIP。它解压运行旧接口和部署切换案例，并核对已保存的 systemd 实验回执。下游 MoonBit 模块调用 `analyze_rollout(RolloutInput)`，传入已按加载顺序选择的配置文本。下方第二条命令在一个新的临时 workspace 里运行独立下游模块。
+在项目源码目录，Windows 和 Linux 可用同一条命令核对发给用户的 ZIP。它解压运行旧接口和部署切换案例，并核对已保存的 systemd 实验回执。下游 MoonBit 模块调用 `analyze_rollout(RolloutInput)`，传入已按加载顺序选择的配置文本。下方第三条命令在一个新的临时 workspace 里运行独立下游模块。
 
 ```text
-python scripts/verify_licenses.py dist/socket-preflight-v0.1.11.zip
-python scripts/verify_release.py dist/socket-preflight-v0.1.11.zip
+python scripts/verify_licenses.py dist/socket-preflight-v0.2.0.zip
+python scripts/verify_release.py dist/socket-preflight-v0.2.0.zip
 python scripts/verify_consumer.py
 ```
 

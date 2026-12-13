@@ -2,12 +2,16 @@
 """Build the release from this checkout and verify its package and MoonBit consumer."""
 
 import argparse
+import hashlib
+import tempfile
+import shutil
 import json
 from pathlib import Path
 import subprocess
 import sys
 
 from build import ROOT, module_version
+from verify_acceptance import read_snapshot, summarize, verify
 
 
 def run(script, *args):
@@ -25,13 +29,27 @@ def main():
     compiler = ["--moon", args.moon] if args.moon else []
     run("build.py", *compiler)
     archive = ROOT / "dist" / f"socket-preflight-v{module_version()}.zip"
-    run("verify_licenses.py", archive, "--report", reports / "licenses.json")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    wrong = ("f" if digest[0] != "f" else "e") + digest[1:]
+    for invalid in (wrong, digest[:16], "z" * 64):
+        try:
+            read_snapshot(archive, invalid)
+        except ValueError:
+            continue
+        raise AssertionError("Accepted an incorrect or malformed SHA-256")
+    # Never mix stale per-suite reports with the current build.
+    with tempfile.TemporaryDirectory(prefix="spf-source-") as tmp:
+        current = Path(tmp).resolve(strict=True)
+        result = verify(archive, digest, current)
+        for mixed_digest, mixed_cli in ((wrong, result["cli_sha256"]), (digest, wrong)):
+            try:
+                summarize(current, mixed_digest, module_version(), mixed_cli)
+            except ValueError:
+                continue
+            raise AssertionError("Accepted reports from different release or CLI bytes")
+        for path in current.glob("*.json"):
+            shutil.copyfile(path, reports / path.name)
     release_report = reports / "release.json"
-    run("verify_release.py", archive, "--report", release_report)
-    run("verify_bundle_gate.py", archive, "--inputs", ROOT / "verification/debian",
-        "--report", reports / "bundle-gate.json")
-    run("verify_deployment_pipeline.py", archive, "--report", reports / "pipeline.json")
-    run("verify_case_paths.py", archive, "--report", reports / "case-paths.json")
     run("verify_consumer.py", *compiler)
     if sys.platform == "linux":
         results = json.loads(release_report.read_text(encoding="utf-8"))["cli"]["results"]
