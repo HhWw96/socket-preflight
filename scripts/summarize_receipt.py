@@ -58,6 +58,11 @@ def add_stage(lines, name, comparison):
     if not comparison["complete"]:
         lines.append("  Coverage incomplete for this comparison")
     scan = comparison.get("candidate", {})
+    if "conflict_count" in scan:
+        lines.append(f'  Active pairs: {scan["conflict_count"]} total, '
+                     f'{len(comparison.get("new_conflicts", []))} new, '
+                     f'{len(comparison.get("existing_conflicts", []))} existing, '
+                     f'{len(comparison.get("uncertain_new", []))} uncertain')
     if scan.get("conflicts_omitted"):
         lines.append(f'  {scan["conflicts_omitted"]} conflict pairs omitted by the CLI')
     add_issues(lines, [*comparison.get("issues", []), *report_issues(scan)])
@@ -81,7 +86,11 @@ def render(receipt):
             add_stage(lines, checkpoint["name"], checkpoint["result"])
         if candidate := rollout.get("candidate"):
             add_stage(lines, "candidate", candidate)
-            baseline_issues = report_issues(candidate.get("baseline", {}))
+            baseline = candidate.get("baseline", {})
+            if baseline.get("conflicts_omitted"):
+                lines.append(f'  Baseline: {baseline["conflicts_omitted"]} pairs omitted, '
+                             'absence cannot be established from truncated details')
+            baseline_issues = report_issues(baseline)
             if baseline_issues:
                 lines.extend(["", "Baseline issues"])
                 add_issues(lines, baseline_issues)

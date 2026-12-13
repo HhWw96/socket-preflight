@@ -295,41 +295,66 @@ pub fn analyze(inputs : Array[UnitInput], env : Environment) -> Report {
 priv struct PortBindings {
   sequence : Array[Listener]
   exact : Map[String, Array[Listener]]
-  mut has_wildcard : Bool
+  mut ipv4 : Int
+  mut ipv4_any : Int
+  mut ipv6_any : Int
+  mut dual_any : Int
 }
 
 ///|
+/// Count every pair even after the detail budget is exhausted. Mapped IPv4
+/// and native IPv4 share a bucket. Only a dual-stack IPv6 wildcard spans it.
 fn record_port_conflicts(
   bindings : PortBindings,
   listener : Listener,
   conflicts : Array[Conflict],
 ) -> Int {
-  let mut count = 0
-  if listener.address == "0.0.0.0" || listener.address == "::" {
-    bindings.has_wildcard = true
+  let ipv4 = effective_ipv4(listener)
+  let address = ipv4.unwrap_or(listener.address)
+  let wildcard = address == "0.0.0.0" || address == "::"
+  let prior = if wildcard { [] } else { bindings.exact.get(address).unwrap_or([]) }
+  let count = if address == "0.0.0.0" {
+    bindings.ipv4 + bindings.dual_any
+  } else if address == "::" {
+    if is_dual_wildcard(listener) {
+      bindings.sequence.length()
+    } else {
+      bindings.sequence.length() - bindings.ipv4
+    }
+  } else if ipv4 is Some(_) {
+    prior.length() + bindings.ipv4_any + bindings.dual_any
+  } else {
+    prior.length() + bindings.ipv6_any
   }
-  if bindings.has_wildcard {
-    for first in bindings.sequence {
+  if count > 0 && conflicts.length() < max_reported_conflicts {
+    // Only enumerate the ordered witnesses needed for the public report.
+    let candidates = if !wildcard && count == prior.length() {
+      prior
+    } else {
+      bindings.sequence
+    }
+    let mut remaining = count
+    for first in candidates {
       if conflict_kind(first, listener) is Some(code) {
-        count += 1
-        if conflicts.length() < max_reported_conflicts {
-          conflicts.push({ code, port: listener.port, first, second: listener, })
+        conflicts.push({ code, port: listener.port, first, second: listener, })
+        remaining -= 1
+        if remaining == 0 || conflicts.length() == max_reported_conflicts {
+          break
         }
       }
     }
-  } else {
-    // Without wildcard coverage, only equal concrete addresses can overlap.
-    // Native and IPv4-mapped listeners share the effective IPv4 bucket.
-    let address = effective_ipv4(listener).unwrap_or(listener.address)
-    let prior = bindings.exact.get(address).unwrap_or([])
-    count = prior.length()
-    let remaining = max_reported_conflicts - conflicts.length()
-    let keep = if count < remaining { count } else { remaining }
-    for first in prior[:keep] {
-      if conflict_kind(first, listener) is Some(code) {
-        conflicts.push({ code, port: listener.port, first, second: listener, })
-      }
+  }
+  if ipv4 is Some(_) {
+    bindings.ipv4 += 1
+  }
+  if address == "0.0.0.0" {
+    bindings.ipv4_any += 1
+  } else if address == "::" {
+    bindings.ipv6_any += 1
+    if is_dual_wildcard(listener) {
+      bindings.dual_any += 1
     }
+  } else {
     prior.push(listener)
     bindings.exact[address] = prior
   }
@@ -377,7 +402,7 @@ fn analyze_group(inputs : Array[UnitInput], env : Environment) -> Report {
       let bindings = match by_port.get(listener.port) {
         Some(bindings) => bindings
         None => {
-          let bindings : PortBindings = { sequence: [], exact: Map([]), has_wildcard: false }
+          let bindings : PortBindings = { sequence: [], exact: Map([]), ipv4: 0, ipv4_any: 0, ipv6_any: 0, dual_any: 0 }
           by_port[listener.port] = bindings
           bindings
         }

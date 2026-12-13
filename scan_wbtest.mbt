@@ -418,3 +418,44 @@ test "preview refuses incomplete snapshots and follows signature equivalence" {
   assert_true(preview_rebinds(old, { ..old, units: old.units + old.units, }) is Err(_))
   assert_true(preview_rebinds(old, { ..old, units: [], }) is Ok([]))
 }
+
+///|
+test "wildcard index matches exhaustive pair counts and order for all address mode pairs" {
+  let patterns = [
+    ("127.0.0.1", "both"), ("127.0.0.2", "both"), ("0.0.0.0", "both"),
+    ("[::ffff:127.0.0.1]", "both"), ("[::1]", "both"),
+    ("[::]", "both"), ("[::]", "ipv6-only"), ("[::]", "default"),
+  ]
+  for (host, mode) in patterns {
+    for (other, other_mode) in patterns {
+      let a = ["[Socket]\nBindIPv6Only=\{mode}\nListenStream=\{host}:45177"]
+      let b = ["[Socket]\nBindIPv6Only=\{other_mode}\nListenStream=\{other}:45177"]
+      let result = compare_config(a, b)
+      let x = result.units[0].comparable_listeners[0]
+      let y = result.units[1].comparable_listeners[0]
+      match conflict_kind(x, y) {
+        Some(code) => {
+          assert_eq(result.conflict_count, 1)
+          assert_eq(result.conflicts[0].code, code)
+        }
+        None => assert_eq(result.conflict_count, 0)
+      }
+    }
+  }
+}
+
+///|
+test "dense wildcard groups retain exact totals after the report cap" {
+  let units = []
+  for i in 0..<64 {
+    let lines = ["[Socket]", "BindIPv6Only=both"]
+    for _ in 0..<8 {
+      lines.push("ListenStream=[::]:45177")
+    }
+    units.push(test_unit("dense-\{i}.socket", [lines.join("\n")]))
+  }
+  let result = analyze(units, { ipv6: "enabled", bindv6only: "0" })
+  assert_eq(result.conflict_count, 130816)
+  assert_eq(result.conflicts.length(), 256)
+  assert_eq(result.conflicts_omitted, 130560)
+}

@@ -54,8 +54,13 @@ def workloads(workspace, same_unit_checks):
         put(sparse, VENDOR + unit, "[Socket]\n" + "".join(
             f"ListenStream=127.0.{i}.{j + 1}:45391\n" for j in range(8)))
         put(dense, VENDOR + unit, "[Socket]\n" + "ListenStream=127.0.0.1:45391\n" * 8)
+    wildcard = workspace / "wildcard-512"
+    for unit in units:
+        put(wildcard, VENDOR + unit, "[Socket]\nBindIPv6Only=both\n" + "ListenStream=[::]:45391\n" * 8)
     samples = PROJECT / "examples/conflict"
     return {
+        "dual_wildcard_512_listeners": (
+            ["scan", "--root", str(wildcard), *scope, *units], 1, 130_816 if same_unit_checks else 129_024),
         "shipped_pair": (["scan", "--root", str(samples), *scope, *pair], 1, 1),
         "inherited_drop_ins_64_units": (["scan", "--root", str(base), *scope, *units], 0, 0),
         "sparse_same_port_512_listeners": (["scan", "--root", str(sparse), *scope, *units], 0, 0),

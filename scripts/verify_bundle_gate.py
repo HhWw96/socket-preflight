@@ -398,6 +398,14 @@ def verify(release, inputs):
         proof = {"host": platform.platform(), "release_sha256": sha(release), "checks": checks}
         if summary.is_file():
             proof["summaries"] = verify_summaries(summary, root)
+            if package_version(entry) >= (0, 1, 11):
+                assert "Active pairs: 1 total, 1 new, 0 existing, 0 uncertain" in proof["summaries"]["bad"]
+                assert "Active pairs: 0 total" in proof["summaries"]["fixed"]
+                from runpy import run_path
+                capped = json.loads((root / "bad.json").read_bytes())
+                capped["rollout"]["candidate"]["baseline"]["conflicts_omitted"] = 20
+                assert "Baseline: 20 pairs omitted" in run_path(str(summary))["render"](capped)
+                checks["receipt-conflict-totals-and-baseline-cap"] = {"pass": True}
     return proof
 
 
