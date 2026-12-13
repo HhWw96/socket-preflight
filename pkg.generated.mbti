@@ -36,6 +36,8 @@ pub let max_checkpoints : Int32
 
 pub let max_units : Int32
 
+pub fn preview_rebinds(StageInput, StageInput) -> Result[Array[RebindChange], String]
+
 pub fn rollout_error(String) -> RolloutReport
 
 pub fn select_files(Array[Layer]) -> FilePlan
@@ -180,6 +182,16 @@ pub(all) struct Listener {
   ipv6_mode_source : Source?
 }
 pub fn Listener::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct RebindChange {
+  unit : String
+  environment_changed : Bool
+  bindings_changed : Bool
+  before : Array[Listener]
+  after : Array[Listener]
+}
+pub fn RebindChange::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub(all) struct Report {

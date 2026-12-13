@@ -34,6 +34,14 @@ fn main {
     "legacy.socket", "[Socket]\nBindIPv6Only=ipv6-only\nListenStream=[::]:45391\n",
   )
   let candidate = { ..baseline, units: [narrowed, next], }
+  guard @preflight.preview_rebinds(baseline, candidate) is Ok([change]) &&
+    change.unit == "legacy.socket" && change.bindings_changed &&
+    change.before[0].ipv6_mode == Some("both") &&
+    change.after[0].ipv6_mode == Some("ipv6-only") else {
+    abort("Expected one retained unit with a changed IPv6 mode")
+  }
+  println("preview: \{change.unit} both -> ipv6-only")
+  // A preview is not evidence that the listener was actually recreated.
   let pending = @preflight.analyze_staged_rollout(baseline, [], candidate, require_clear=true)
   let passed = @preflight.analyze_staged_rollout_with_rebinds(
     baseline, [], candidate, Map([("candidate", ["legacy.socket"])]), require_clear=true,

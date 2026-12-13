@@ -37,6 +37,7 @@ def main():
         ).strip()
         assert output.splitlines() == [
             "transition: legacy.socket and next.socket overlap on TCP 45391",
+            "preview: legacy.socket both -> ipv6-only",
             "candidate: selective recreation verified",
         ], output
         print(output)

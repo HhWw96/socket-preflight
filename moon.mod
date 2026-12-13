@@ -1,6 +1,6 @@
 name = "HhWw96/socket-preflight"
 
-version = "0.1.9"
+version = "0.1.10"
 
 readme = "README.md"
 

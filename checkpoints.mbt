@@ -126,6 +126,23 @@ fn binding_signatures(report : Report) -> Map[String, Array[String]] {
 }
 
 ///|
+fn target_changed(a : Environment, b : Environment) -> Bool {
+  a.ipv6 != b.ipv6 || a.bindv6only != b.bindv6only
+}
+
+///|
+fn binding_changed(
+  before : Map[String, Array[String]],
+  after : Map[String, Array[String]],
+  name : String,
+) -> Bool {
+  match (before.get(name), after.get(name)) {
+    (Some(old), Some(new)) => old != new
+    _ => true
+  }
+}
+
+///|
 fn pending_rebind_units(
   previous_stage : (StageInput, Report),
   current_stage : (StageInput, Report),
@@ -137,17 +154,13 @@ fn pending_rebind_units(
   if current.rebind_all {
     return []
   }
-  let environment_changed = previous.environment.ipv6 != current.environment.ipv6 ||
-    previous.environment.bindv6only != current.environment.bindv6only
+  let environment_changed = target_changed(previous.environment, current.environment)
   let before = binding_signatures(previous_scan)
   let after = binding_signatures(current_scan)
   let retained : Array[String] = []
   for unit in current.units {
     if !rebind_units.contains(unit.name) && previous.units.any(old => old.name == unit.name) {
-      let bindings_changed = match (before.get(unit.name), after.get(unit.name)) {
-        (Some(old), Some(new)) => old != new
-        _ => true
-      }
+      let bindings_changed = binding_changed(before, after, unit.name)
       if environment_changed || bindings_changed || pending.contains(unit.name) {
         retained.push(unit.name)
       }
@@ -301,4 +314,72 @@ fn evaluate_stages(
     candidate: candidate_result,
     issues,
   }
+}
+
+///|
+/// A retained unit whose sockets may need to be recreated. Both sides include
+/// effective endpoints, IPv6 modes and original configuration locations.
+#derive(@json.ToJson)
+pub(all) struct RebindChange {
+  unit : String
+  environment_changed : Bool
+  bindings_changed : Bool
+  before : Array[Listener]
+  after : Array[Listener]
+}
+
+///|
+pub extend RebindChange with @json.ToJson::{to_json}
+
+///|
+/// Preview one adjacent transition, even if rebind_all is already asserted.
+/// New and removed units are excluded. Incomplete inputs yield Err, never a
+/// misleading empty list. A preview neither confirms recreation nor grants
+/// deployment approval. Evaluate the entire staged plan for that decision.
+pub fn preview_rebinds(
+  previous : StageInput,
+  current : StageInput,
+) -> Result[Array[RebindChange], String] {
+  if !valid_environment(previous.environment) || !valid_environment(current.environment) {
+    return Err("Invalid target IPv6 environment.")
+  }
+  let before = analyze_group(previous.units, previous.environment)
+  let after = analyze_group(current.units, current.environment)
+  for pair in [("previous", before), ("current", after)] {
+    let (label, report) = pair
+    if !report.issues.is_empty() {
+      return Err("\{label}: \{report.issues[0].code}")
+    }
+    for unit in report.units {
+      if !unit.issues.is_empty() {
+        return Err("\{label}: \{unit.name}: \{unit.issues[0].code}")
+      }
+    }
+    if report.conflicts_omitted > 0 {
+      return Err("\{label}: truncated conflict report")
+    }
+  }
+  let old = binding_signatures(before)
+  let new = binding_signatures(after)
+  let prior : Map[String, Array[Listener]] = Map([])
+  for unit in before.units {
+    prior[unit.name] = unit.comparable_listeners
+  }
+  let environment_changed = target_changed(previous.environment, current.environment)
+  let changes : Array[RebindChange] = []
+  for unit in after.units {
+    if prior.get(unit.name) is Some(listeners) {
+      let bindings_changed = binding_changed(old, new, unit.name)
+      if bindings_changed || environment_changed {
+        changes.push({
+          unit: unit.name,
+          environment_changed,
+          bindings_changed,
+          before: listeners,
+          after: unit.comparable_listeners,
+        })
+      }
+    }
+  }
+  Ok(changes)
 }

@@ -368,3 +368,53 @@ test "truncated equal conflict pairs cannot establish a clean comparison" {
   assert_eq(result.exit_code, 2)
   assert_false(result.complete)
 }
+
+///|
+test "preview explains retained sockets, ignores add/remove and does not authorize rebind" {
+  let env = Environment::{ ipv6: "enabled", bindv6only: "0" }
+  let unit = fn(name : String, port : Int) {
+    test_unit(name, ["[Socket]\nListenStream=127.0.0.1:\{port}"])
+  }
+  let old : StageInput = {
+    units: [unit("gone.socket", 4001), unit("z.socket", 4002), unit("a.socket", 4003)],
+    environment: env,
+    rebind_all: false,
+  }
+  let next = { ..old, units: [unit("new.socket", 4004), unit("z.socket", 4005), unit("a.socket", 4003)], }
+  guard preview_rebinds(old, { ..next, rebind_all: true, }) is Ok(changes) else {
+    abort("Expected complete preview")
+  }
+  assert_eq(changes.length(), 1)
+  assert_eq(changes[0].unit, "z.socket")
+  assert_true(changes[0].bindings_changed)
+  assert_false(changes[0].environment_changed)
+  assert_eq(changes[0].before[0].port, 4002)
+  assert_eq(changes[0].after[0].port, 4005)
+  assert_eq(source_line(changes[0].after[0]), Some(2))
+  assert_eq(analyze_staged_rollout(old, [], next).exit_code, 2)
+  let changed = { ..next, environment: { ..env, bindv6only: "1", }, }
+  guard preview_rebinds(old, changed) is Ok(both) else {
+    abort("Expected complete target change")
+  }
+  assert_eq(both.map(c => c.unit), ["a.socket", "z.socket"])
+  assert_true(both.all(c => c.environment_changed))
+  assert_false(both[0].bindings_changed)
+  assert_true(both[1].bindings_changed)
+}
+
+///|
+test "preview refuses incomplete snapshots and follows signature equivalence" {
+  let stage = fn(text : String) -> StageInput {
+    { units: [test_unit("a.socket", [text])],
+      environment: { ipv6: "enabled", bindv6only: "0" }, rebind_all: false, }
+  }
+  let a = "ListenStream=127.0.0.1:4500\n"
+  let b = "ListenStream=127.0.0.1:4501\n"
+  let old = stage("[Socket]\n" + a + b)
+  assert_true(preview_rebinds(old, stage("[Socket]\n" + b + a)) is Ok([]))
+  assert_true(preview_rebinds(old, stage("[Socket]\n" + a + b + a)) is Ok([_]))
+  assert_true(preview_rebinds(old, stage("[Socket]\nListenDatagram=4500")) is Err(_))
+  assert_true(preview_rebinds(stage(""), old) is Err(_))
+  assert_true(preview_rebinds(old, { ..old, units: old.units + old.units, }) is Err(_))
+  assert_true(preview_rebinds(old, { ..old, units: [], }) is Ok([]))
+}
