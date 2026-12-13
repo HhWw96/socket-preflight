@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7.0.0
         with:
           python-version: '3.12'
-      - uses: hustcer/setup-moonbit@v1.22
+      - uses: hustcer/setup-moonbit@31d563abde3bedd3ea78c9c53d4c02fa76e71178 # v1.27, supports 7-Zip on Windows
         with:
           version: ${{ env.MOONBIT_VERSION }}
           core-version: ${{ env.MOONBIT_VERSION }}
