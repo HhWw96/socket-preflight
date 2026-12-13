@@ -59,12 +59,15 @@ fn conflict_identity(conflict : Conflict) -> String {
 
 ///|
 fn conflict_index(report : Report) -> Map[String, Conflict] {
+  // A binding pair may occur more than once. Match equal pairs one-to-one
+  // in load order, independent of comments, file names or line numbers.
   let index : Map[String, Conflict] = Map([])
+  let counts : Map[String, Int] = Map([])
   for conflict in report.conflicts {
-    let key = conflict_identity(conflict)
-    if !index.contains(key) {
-      index[key] = conflict
-    }
+    let pair = conflict_identity(conflict)
+    let occurrence = counts.get(pair).unwrap_or(0)
+    counts[pair] = occurrence + 1
+    index["\{pair}#\{occurrence}"] = conflict
   }
   index
 }

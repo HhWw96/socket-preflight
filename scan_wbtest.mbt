@@ -326,3 +326,45 @@ test "the snapshot checkpoint interfaces still compare resolved bindings" {
   assert_eq(analyze_checkpoint_rollout(input).exit_code, 0)
   assert_eq(analyze_strict_checkpoint_rollout(input).exit_code, 0)
 }
+
+///|
+test "each extra equal binding pair is a regression, even within one unit" {
+  let env : Environment = { ipv6: "enabled", bindv6only: "0" }
+  let line = "ListenStream=127.0.0.1:45177\n"
+  let two = [test_unit("share.socket", ["[Socket]\n" + line + line])]
+  let three = [test_unit("share.socket", ["[Socket]\n" + line + line + line])]
+  let before = analyze(two, env)
+  let after = analyze(three, env)
+  let grew = compare_reports(before, after)
+  assert_eq(grew.exit_code, 1)
+  assert_eq(grew.existing_conflicts.length(), 1)
+  assert_eq(grew.new_conflicts.length(), 2)
+  assert_true(grew.new_conflicts.all(c => source_line(c.second) == Some(4)))
+  let shrink = compare_reports(after, before)
+  assert_eq(shrink.exit_code, 0)
+  assert_eq(shrink.resolved_conflicts.length(), 2)
+  assert_eq(compare_reports(after, after).existing_conflicts.length(), 3)
+  let migration = analyze_rollout({
+    baseline: two, transition: Some(three), candidate: two, environment: env,
+  })
+  assert_eq(migration.exit_code, 1)
+  assert_eq(migration.transition.unwrap().new_conflicts.length(), 2)
+}
+
+///|
+test "truncated equal conflict pairs cannot establish a clean comparison" {
+  let line = "ListenStream=127.0.0.1:45177\n"
+  let lines : Array[String] = []
+  for _ in 0..<24 {
+    lines.push(line)
+  }
+  let scan = analyze(
+    [test_unit("share.socket", ["[Socket]\n" + lines.join("")])],
+    { ipv6: "enabled", bindv6only: "0" },
+  )
+  let result = compare_reports(scan, scan)
+  assert_eq(scan.conflicts_omitted, 20)
+  assert_eq(result.existing_conflicts.length(), 256)
+  assert_eq(result.exit_code, 2)
+  assert_false(result.complete)
+}

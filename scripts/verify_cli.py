@@ -420,6 +420,17 @@ def main():
                 compare("intra-unit-reset-resolves", ordered, shifted, 0,
                         units=single, counts=(0, 0, 1, 0, 0))
 
+            if release_version >= (0, 1, 8):
+                line = "ListenStream=127.0.0.1:45177\n"
+                two = snapshot("same-pair-twice", first="[Socket]\n" + line * 2)
+                three = snapshot("same-pair-thrice", first="[Socket]\n" + line * 3)
+                moved = snapshot("same-pair-shifted", first="# comment\n[Socket]\n" + line * 3)
+                single = ("admin.socket",)
+                extra = compare("duplicate-pairs-grow", two, three, 1, units=single, counts=(2, 1, 0, 0, 0))
+                assert all(pair["second"]["setting"]["source"]["line"] == 4 for pair in extra["new_conflicts"])
+                compare("duplicate-pairs-shrink", three, two, 0, units=single, counts=(0, 1, 2, 0, 0))
+                compare("duplicate-pairs-line-shift", three, moved, 0, units=single, counts=(0, 3, 0, 0, 0))
+
             mapped = snapshot("mapped-representation", first=listener("[::ffff:127.0.0.1]", "both"))
             compare("mapped-and-native-ipv4-keep-identity", shifted, mapped, 0, counts=(0, 1, 0, 0, 0))
 
