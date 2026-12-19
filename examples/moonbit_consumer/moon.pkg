@@ -1,5 +1,10 @@
 import {
+  "HhWw96/socket-preflight/bundle",
+  "moonbitlang/core/archive/zip",
+  "moonbitlang/core/encoding/utf8",
   "HhWw96/socket-preflight" @preflight,
 }
 
 pkgtype(kind: "executable")
+
+options("allow-experimental-packages": ["moonbitlang/core/archive/zip"])

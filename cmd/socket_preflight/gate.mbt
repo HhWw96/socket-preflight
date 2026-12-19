@@ -5,17 +5,11 @@ fn digest_text(text : String) -> String {
 
 ///|
 fn deploy_gate(bytes : Bytes, tool : String) -> (Json, Int) raise {
-  let (result, code) = match @deployment.unpack(bytes) {
-    @deployment.Legacy(input) => {
-      let r = @preflight.analyze_rollout(input)
-      (@json.to_json(r), r.exit_code)
-    }
-    @deployment.Staged(first, steps, last, clear, rebinds) => {
-      let r = @preflight.analyze_staged_rollout_with_rebinds(
-        first, steps, last, rebinds, require_clear=clear)
-      (@json.to_json(r), r.exit_code)
-    }
+  let checked = match @bundle.read(bytes) {
+    Ok(value) => value
+    Err(message) => fail(message)
   }
+  let (result, code) = (checked.report, checked.exit_code)
   if code == 0 && (attr(result, "complete") != true || field(result, "status") != "clear") {
     fail("Incomplete result")
   }
@@ -47,8 +41,6 @@ fn rehearse(
   original : Bytes, proposed : Bytes, tool : String, out : String,
   opts : Map[String, String],
 ) -> Int raise {
-  let left = @deployment.plan(@deployment.unpack(original))
-  let right = @deployment.plan(@deployment.unpack(proposed))
   let unit = opts["--unit"]
   let strategy = opts.contains("--strategy")
   let (analysis, code, ready) = if strategy {
@@ -56,11 +48,17 @@ fn rehearse(
       None => []
       Some(text) => text.split(",").map(s => s.to_owned()).collect()
     }
-    let r = @preflight.compare_strategy(left, right, unit, names)
+    let r = match @bundle.compare_strategy(original, proposed, unit, names) {
+      Ok(value) => value
+      Err(reason) => fail(reason)
+    }
     (@json.to_json(r), r.exit_code, r.status == "review_required" && r.complete &&
       r.differences.is_empty() && !r.affected.is_empty() && r.affected.all(n => r.permitted.contains(n)))
   } else {
-    let r = @preflight.compare_repairs(left, right, unit)
+    let r = match @bundle.compare_repairs(original, proposed, unit) {
+      Ok(value) => value
+      Err(reason) => fail(reason)
+    }
     (@json.to_json(r), r.exit_code, false)
   }
   let fields : Map[String, Json] = {

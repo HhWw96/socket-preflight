@@ -81,4 +81,59 @@ fn main {
   }
   println("strategy: explicit review required")
   println("candidate: selective recreation verified")
+  verify_bundles() catch { e => abort(e.to_string()) }
+}
+
+
+///|
+/// Create small deployment ZIPs in memory. No shell, filesystem or CLI required.
+#warnings("-20")
+fn fixture(temporary : Bool, recreate : Bool, coexist : Bool) -> Bytes raise {
+  let z = @zip.Archive()
+  let old = "legacy.socket"
+  let next = "next.socket"
+  let steps : Array[Json] = []
+  if coexist {
+    let root = if temporary { "bridge" } else { "live" }
+    steps.push({"name":"coexist", "root":root, "units":[old, next]})
+  }
+  let last : Json = if recreate {
+    {"root":"live", "units":[next], "rebind_units":[next]}
+  } else {
+    {"root":"live", "units":[next]}
+  }
+  let plan : Json = {
+    "schema_version":2, "environment":{"ipv6":"enabled","bindv6only":"0"},
+    "baseline":{"root":"live","units":[old]}, "checkpoints":steps, "candidate":last,
+  }
+  let text = plan.stringify()
+  z.add("plan.json", @utf8.encode(text[:])[:])
+  for dir in ["live", "bridge"] {
+    let root = dir + "/usr/lib/systemd/system/"
+    z.add(root + old, b"[Socket]\nListenStream=127.0.0.1:9090\n")
+    let port = if dir == "bridge" { 19091 } else { 9090 }
+    let body = "[Socket]\nListenStream=127.0.0.1:\{port}\n"
+    z.add(root + next, @utf8.encode(body[:])[:])
+  }
+  @zip.write(z)
+}
+
+///|
+fn verify_bundles() -> Unit raise {
+  let original = fixture(false, false, true)
+  let gap = fixture(true, false, true)
+  let fixed = fixture(true, true, true)
+  let alternate = fixture(false, false, false)
+  guard @bundle.read(original) is Ok(bad) && bad.exit_code == 1 &&
+    bad.plan.checkpoints[0].name == "coexist" &&
+    @bundle.read(gap) is Ok(pending) && pending.exit_code == 2 &&
+    @bundle.read(fixed) is Ok(clear) && clear.exit_code == 0 &&
+    @bundle.read(b"not a ZIP") is Err(_) else { fail("Expected 1/2/0 and invalid ZIP") }
+  guard @bundle.compare_repairs(original, fixed, "next.socket") is Ok(repaired) &&
+    repaired.status == "verified" && repaired.stages[0].resolved.length() == 1 &&
+    @bundle.compare_strategy(original, alternate, "next.socket", ["legacy.socket", "next.socket"]) is Ok(change) &&
+    change.status == "review_required" && change.exit_code == 2 else {
+    fail("Expected verified strict repair and pending strategy review")
+  }
+  println("ZIP: conflict, pending recreation, verified repair, strategy review")
 }

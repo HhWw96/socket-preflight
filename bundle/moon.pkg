@@ -1,0 +1,5 @@
+import {
+  "HhWw96/socket-preflight" @preflight,
+  "HhWw96/socket-preflight/internal/deployment",
+  "moonbitlang/core/json",
+}

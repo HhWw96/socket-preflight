@@ -1,4 +1,5 @@
 import {
+  "HhWw96/socket-preflight/bundle",
   "HhWw96/socket-preflight" @preflight,
   "HhWw96/socket-preflight/internal/deployment",
   "moonbitlang/core/env",

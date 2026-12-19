@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HhWw96/socket-preflight/bundle"
+
+import {
+  "HhWw96/socket-preflight",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compare_repairs(Bytes, Bytes, String) -> Result[@socket-preflight.RepairReport, String]
+
+pub fn compare_strategy(Bytes, Bytes, String, Array[String]) -> Result[@socket-preflight.StrategyReport, String]
+
+pub fn read(Bytes) -> Result[CheckedBundle, String]
+
+// Errors
+
+// Types and methods
+pub(all) struct CheckedBundle {
+  plan : @socket-preflight.DeploymentPlan
+  report : @json.Json
+  exit_code : Int32
+}
+
+// Type aliases
+
+// Traits

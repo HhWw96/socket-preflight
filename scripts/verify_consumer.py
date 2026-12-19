@@ -28,6 +28,8 @@ def main():
         for path in (*ROOT.glob("*.mbt"), ROOT / "moon.mod", ROOT / "moon.pkg", ROOT / "README.md"):
             if not path.name.endswith("_wbtest.mbt"):
                 shutil.copyfile(path, project / path.name)
+        for package in ("internal/deployment", "bundle"):
+            shutil.copytree(ROOT / package, project / package)
         consumer = workspace / "consumer"
         shutil.copytree(ROOT / "examples/moonbit_consumer", consumer)
         (workspace / "moon.work").write_text('members = ["preflight", "consumer"]\n', encoding="utf-8")
@@ -42,6 +44,7 @@ def main():
             "repair: one conflict resolved with final port preserved",
             "strategy: explicit review required",
             "candidate: selective recreation verified",
+            "ZIP: conflict, pending recreation, verified repair, strategy review",
         ], output
         print(output)
 

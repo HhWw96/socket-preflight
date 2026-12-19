@@ -81,6 +81,10 @@ def setup(root, version, moon):
     tag = f"v{version}"
     with zipfile.ZipFile(io.BytesIO(git("archive", "--format=zip", tag))) as archive:
         for name in archive.namelist():
+            if name.startswith(("bundle/", "internal/deployment/")) and (
+                    name.endswith("/moon.pkg") or (name.endswith(".mbt") and not name.endswith("test.mbt"))):
+                (library / name).parent.mkdir(exist_ok=True, parents=True)
+                (library / name).write_bytes(archive.read(name))
             if "/" not in name and (name in {"moon.mod", "moon.pkg", "README.md"} or
                                     (name.endswith(".mbt") and not name.endswith("_wbtest.mbt"))):
                 (library / name).write_bytes(archive.read(name))
