@@ -17,9 +17,9 @@ priv struct InventoryCandidate {
 ///|
 #derive(@json.ToJson)
 priv struct InventoryReport {
-  schema_version : Int
+  schema_version : Int32
   status : String
-  exit_code : Int
+  exit_code : Int32
   candidates : Array[InventoryCandidate]
   issues : Array[@preflight.Issue]
 }
@@ -40,7 +40,9 @@ fn inventory(root : String) -> InventoryReport {
   let snapshot = open_probe(root)
   let kind = probe(snapshot, "", "kind")[0]
   if kind != "directory" {
-    return inventory_error("Snapshot root must be a readable directory (\{kind}).")
+    return inventory_error(
+      "Snapshot root must be a readable directory (\{kind}).",
+    )
   }
   let by_name : Map[String, Array[FragmentLocation]] = Map([])
   let issues = []
@@ -56,7 +58,10 @@ fn inventory(root : String) -> InventoryReport {
             let locations = by_name.get(name).unwrap_or([])
             locations.push({ path, kind, modeled_path: index == 0, })
             by_name[name] = locations
-            if kind != "file" && kind != "directory" && kind != "link" && kind != "other" {
+            if kind != "file" &&
+              kind != "directory" &&
+              kind != "link" &&
+              kind != "other" {
               issues.push(
                 @preflight.uncovered(
                   "inventory_entry_unavailable",
@@ -80,13 +85,15 @@ fn inventory(root : String) -> InventoryReport {
   let names = by_name.keys().collect()
   names.sort()
   let candidates = names.map(name => {
-    {
-      name,
-      literal_name: @preflight.supported_unit_name(name),
-      fragments: by_name[name],
-    }
+    name,
+    literal_name: @preflight.supported_unit_name(name),
+    fragments: by_name[name],
   })
-  let (status, exit_code) = if issues.is_empty() { ("ok", 0) } else { ("partial", 2) }
+  let (status, exit_code) = if issues.is_empty() {
+    ("ok", 0)
+  } else {
+    ("partial", 2)
+  }
   { schema_version: 1, status, exit_code, candidates, issues, }
 }
 
@@ -106,17 +113,25 @@ fn run_inventory(args : ArrayView[String]) -> Unit {
   if json {
     println(@json.to_json(report).stringify(indent=2))
   } else {
-    println("INVENTORY \{report.status.to_upper()} | \{report.candidates.length()} socket name(s)")
+    println(
+      "INVENTORY \{report.status.to_upper()} | \{report.candidates.length()} socket name(s)",
+    )
     for candidate in report.candidates {
       println("  " + @json.to_json(candidate.name).stringify())
       for location in candidate.fragments {
-        let model = if location.modeled_path { "" } else { ", outside scan paths" }
+        let model = if location.modeled_path {
+          ""
+        } else {
+          ", outside scan paths"
+        }
         let path = @json.to_json(location.path).stringify()
         println("    \{path} (\{location.kind}\{model})")
       }
     }
     for issue in report.issues {
-      let source = issue.source.map_or("", source => @json.to_json(source.path).stringify())
+      let source = issue.source.map_or("", source => {
+        @json.to_json(source.path).stringify()
+      })
       println("inventory [\{issue.code}] \{source} \{issue.message}")
     }
   }

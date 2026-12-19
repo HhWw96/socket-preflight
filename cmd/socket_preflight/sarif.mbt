@@ -23,13 +23,19 @@ fn sarif_message(text : String) -> Json {
 }
 
 ///|
-fn sarif_location(root : String, source : @preflight.Source, related~ : Bool = false) -> Json {
+fn sarif_location(
+  root : String,
+  source : @preflight.Source,
+  related~ : Bool = false,
+) -> Json {
   let uri = sarif_uri(root, source.path)
   let artifact : Map[String, Json] = Map([("uri", @json.to_json(uri[0]))])
   if !uri[1].is_empty() {
     artifact["uriBaseId"] = @json.to_json(uri[1])
   }
-  let physical : Map[String, Json] = Map([("artifactLocation", @json.to_json(artifact))])
+  let physical : Map[String, Json] = Map([
+    ("artifactLocation", @json.to_json(artifact)),
+  ])
   if source.line is Some(line) {
     let region = Map([("startLine", @json.to_json(line))])
     if source.end_line is Some(end) && end > line {
@@ -37,7 +43,9 @@ fn sarif_location(root : String, source : @preflight.Source, related~ : Bool = f
     }
     physical["region"] = @json.to_json(region)
   }
-  let location : Map[String, Json] = Map([("physicalLocation", @json.to_json(physical))])
+  let location : Map[String, Json] = Map([
+    ("physicalLocation", @json.to_json(physical)),
+  ])
   if related {
     location["id"] = @json.to_json(1)
   }
@@ -59,7 +67,12 @@ fn sarif_conflict(
       ("level", @json.to_json(level)),
       ("message", sarif_message(explanation)),
       ("locations", @json.to_json([sarif_location(root, first.setting.source)])),
-      ("relatedLocations", @json.to_json([sarif_location(root, second.setting.source, related=true)])),
+      (
+        "relatedLocations",
+        @json.to_json([
+          sarif_location(root, second.setting.source, related=true),
+        ]),
+      ),
     ]),
   )
 }
@@ -98,53 +111,77 @@ fn append_sarif_issues(
     results.push(sarif_issue(root, label, issue))
   }
   if report.conflicts_omitted > 0 {
-    results.push(sarif_issue(
-      root, label,
-      @preflight.uncovered(
-        "omitted_conflicts",
-        "\{report.conflicts_omitted} additional conflict locations were omitted.",
-        None,
+    results.push(
+      sarif_issue(
+        root,
+        label,
+        @preflight.uncovered(
+          "omitted_conflicts",
+          "\{report.conflicts_omitted} additional conflict locations were omitted.",
+          None,
+        ),
       ),
-    ))
+    )
   }
 }
 
 ///|
-fn emit_sarif(results : Array[Json], code : Int) -> Unit {
+fn emit_sarif(results : Array[Json], code : Int32) -> Unit {
   let rules = [
     ("TCP_BIND_OVERLAP", "Overlapping TCP socket listeners"),
     ("INCOMPLETE_INPUT", "Incomplete socket snapshot coverage"),
     ("INVALID_INPUT", "Invalid socket snapshot or command"),
   ].map(rule => {
     let (id, title) = rule
-    @json.to_json(Map([("id", @json.to_json(id)), ("shortDescription", sarif_message(title))]))
+    @json.to_json(
+      Map([
+        ("id", @json.to_json(id)),
+        ("shortDescription", sarif_message(title)),
+      ]),
+    )
   })
-  let driver : Json = @json.to_json(Map([
-    ("name", @json.to_json("SocketPreflight")),
-    ("semanticVersion", @json.to_json(@preflight.version)),
-    ("rules", @json.to_json(rules)),
-  ]))
+  let driver : Json = @json.to_json(
+    Map([
+      ("name", @json.to_json("SocketPreflight")),
+      ("semanticVersion", @json.to_json(@preflight.version)),
+      ("rules", @json.to_json(rules)),
+    ]),
+  )
   let base = @json.to_json(Map([("uri", @json.to_json(sarif_workdir_uri()))]))
-  let run : Json = @json.to_json(Map([
-    ("tool", @json.to_json(Map([("driver", driver)]))),
-    ("originalUriBaseIds", @json.to_json(Map([("%SRCROOT%", base)]))),
-    ("invocations", @json.to_json([
-      @json.to_json(Map([("executionSuccessful", @json.to_json(code != 3))])),
-    ])),
-    ("results", @json.to_json(results)),
-  ]))
-  let log : Json = @json.to_json(Map([
-    ("$schema", @json.to_json("https://json.schemastore.org/sarif-2.1.0.json")),
-    ("version", @json.to_json("2.1.0")),
-    ("runs", @json.to_json([run])),
-  ]))
+  let run : Json = @json.to_json(
+    Map([
+      ("tool", @json.to_json(Map([("driver", driver)]))),
+      ("originalUriBaseIds", @json.to_json(Map([("%SRCROOT%", base)]))),
+      (
+        "invocations",
+        @json.to_json([
+          @json.to_json(
+            Map([("executionSuccessful", @json.to_json(code != 3))]),
+          ),
+        ]),
+      ),
+      ("results", @json.to_json(results)),
+    ]),
+  )
+  let log : Json = @json.to_json(
+    Map([
+      (
+        "$schema",
+        @json.to_json("https://json.schemastore.org/sarif-2.1.0.json"),
+      ),
+      ("version", @json.to_json("2.1.0")),
+      ("runs", @json.to_json([run])),
+    ]),
+  )
   println(log.stringify(indent=2))
   exit_status(code)
 }
 
 ///|
 fn emit_scan_sarif(report : @preflight.Report, root : String) -> Unit {
-  let results = report.conflicts.map(conflict => sarif_conflict(root, conflict, "Conflict", "error"))
+  let results = report.conflicts.map(conflict => {
+    sarif_conflict(root, conflict, "Conflict", "error")
+  })
   append_sarif_issues(results, report, root, "scan")
   emit_sarif(results, report.exit_code)
 }
@@ -155,9 +192,13 @@ fn emit_comparison_sarif(
   baseline : String,
   candidate : String,
 ) -> Unit {
-  let results = report.new_conflicts.map(conflict => sarif_conflict(candidate, conflict, "New conflict", "error"))
+  let results = report.new_conflicts.map(conflict => {
+    sarif_conflict(candidate, conflict, "New conflict", "error")
+  })
   for conflict in report.uncertain_new {
-    results.push(sarif_conflict(candidate, conflict, "Unconfirmed change", "warning"))
+    results.push(
+      sarif_conflict(candidate, conflict, "Unconfirmed change", "warning"),
+    )
   }
   if report.baseline is Some(before) {
     append_sarif_issues(results, before, baseline, "baseline")
@@ -176,7 +217,7 @@ fn emit_rollout_sarif(
   stages : Array[(String, @preflight.Comparison?)],
   roots : Map[String, String],
   issues : Array[@preflight.Issue],
-  exit_code : Int,
+  exit_code : Int32,
   require_clear~ : Bool = false,
 ) -> Unit {
   let results : Array[Json] = []
@@ -184,21 +225,35 @@ fn emit_rollout_sarif(
   for item in stages {
     let (label, stage) = item
     if stage is Some(result) && roots.get(label) is Some(root) {
-      if !baseline_emitted && result.baseline is Some(before) &&
+      if !baseline_emitted &&
+        result.baseline is Some(before) &&
         roots.get("baseline") is Some(baseline) {
         append_sarif_issues(results, before, baseline, "baseline")
         baseline_emitted = true
       }
       if result.candidate is Some(after) {
         append_sarif_issues(results, after, root, label)
-        let conflicts = if require_clear { after.conflicts } else { result.new_conflicts }
+        let conflicts = if require_clear {
+          after.conflicts
+        } else {
+          result.new_conflicts
+        }
         for conflict in conflicts {
-          results.push(sarif_conflict(root, conflict, label + ": Conflict", "error"))
+          results.push(
+            sarif_conflict(root, conflict, label + ": Conflict", "error"),
+          )
         }
       }
       if !require_clear {
         for conflict in result.uncertain_new {
-          results.push(sarif_conflict(root, conflict, label + ": Unconfirmed change", "warning"))
+          results.push(
+            sarif_conflict(
+              root,
+              conflict,
+              label + ": Unconfirmed change",
+              "warning",
+            ),
+          )
         }
       }
       for issue in result.issues {

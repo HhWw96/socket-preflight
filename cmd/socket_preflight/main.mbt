@@ -58,8 +58,13 @@ fn parse_options(args : ArrayView[String]) -> Result[Options, String] {
     at += 1
     match text {
       "--json" | "--sarif" if output == "text" => output = text
-      "--root" | "--baseline" | "--candidate" | "--ipv6" | "--bindv6only"
-      | "--candidate-ipv6" | "--candidate-bindv6only" => {
+      "--root"
+      | "--baseline"
+      | "--candidate"
+      | "--ipv6"
+      | "--bindv6only"
+      | "--candidate-ipv6"
+      | "--candidate-bindv6only" => {
         if at == args.length() ||
           args[at].is_empty() ||
           args[at].has_prefix("--") ||
@@ -109,7 +114,8 @@ fn parse_options(args : ArrayView[String]) -> Result[Options, String] {
   let candidate_environment = match
     (options.get("--candidate-ipv6"), options.get("--candidate-bindv6only")) {
     (None, None) => None
-    _ if !comparing => return Err("Candidate environment flags are only for compare.")
+    _ if !comparing =>
+      return Err("Candidate environment flags are only for compare.")
     (candidate_ipv6, candidate_bindv6only) => {
       let ipv6 = candidate_ipv6.unwrap_or(ipv6)
       let bindv6only = candidate_bindv6only.unwrap_or(bindv6only)
@@ -122,7 +128,13 @@ fn parse_options(args : ArrayView[String]) -> Result[Options, String] {
       Some(@preflight.Environment::{ ipv6, bindv6only, })
     }
   }
-  Ok({ snapshots, units, environment: { ipv6, bindv6only, }, candidate_environment, output, })
+  Ok({
+    snapshots,
+    units,
+    environment: { ipv6, bindv6only, },
+    candidate_environment,
+    output,
+  })
 }
 
 ///|
@@ -265,7 +277,10 @@ fn scan_snapshot(
 }
 
 ///|
-fn load_snapshot(root : String, units : Array[String]) -> Result[Array[@preflight.UnitInput], String] {
+fn load_snapshot(
+  root : String,
+  units : Array[String],
+) -> Result[Array[@preflight.UnitInput], String] {
   let handle = open_probe(root)
   @deployment.snapshot((path, op) => probe(handle, path, op), units)
 }
@@ -288,9 +303,14 @@ fn main {
     println("SocketPreflight v\{@preflight.version}")
     return
   }
-  if ["package", "gate", "summary", "run", "release", "repair-gate"].contains(args[0]) {
+  if ["package", "gate", "summary", "run", "release", "repair-gate"].contains(
+      args[0],
+    ) {
     let code = dispatch_gate(args[0], args[1:], argv[1]) catch {
-      e => { stderr(e.to_string()); 3 }
+      e => {
+        stderr(e.to_string())
+        3
+      }
     }
     exit_status(code)
     return
@@ -332,7 +352,9 @@ fn main {
         BaselineCandidate(baseline, candidate) => {
           let before = scan_snapshot(baseline, units, environment)
           let after = scan_snapshot(
-            candidate, units, candidate_environment.unwrap_or(environment),
+            candidate,
+            units,
+            candidate_environment.unwrap_or(environment),
           )
           let report = if candidate_environment is Some(_) {
             @preflight.compare_target_reports(before, after)

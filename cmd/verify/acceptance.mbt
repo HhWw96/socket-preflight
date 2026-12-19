@@ -74,7 +74,7 @@ fn summarize_evidence(
   let hashes : Map[String, Json] = Map([])
   for
     id in [
-      "release", "licenses", "case-paths", "bundle-gate", "pipeline", "repair-checks",
+      "debian", "release", "licenses", "case-paths", "bundle-gate", "pipeline", "repair-checks",
     ] {
     let file = id + ".json"
     let bytes = load_bytes(output + "/" + file)
@@ -204,6 +204,7 @@ fn run_acceptance(
     extract(bytes, root)
   }
   let initial = fresh()
+  write_json(output + "/debian.json", verify_debian(initial))
   let cli = hash(load_bytes(initial.entry))
   let commands = replay(initial, "cli")
   let rollout = replay(fresh(), "rollout")

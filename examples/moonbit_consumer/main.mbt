@@ -7,6 +7,7 @@ fn selected_socket(name : String, text : String) -> @preflight.UnitInput {
 
 ///|
 fn main {
+  let argv = @env.args()
   let legacy = selected_socket(
     "legacy.socket", "[Socket]\nBindIPv6Only=both\nListenStream=[::]:45391\n",
   )
@@ -82,6 +83,7 @@ fn main {
   println("strategy: explicit review required")
   println("candidate: selective recreation verified")
   verify_bundles() catch { e => abort(e.to_string()) }
+  if argv.length() > 2 { debian(argv[2]) catch { e => abort(e.to_string()) } }
 }
 
 
@@ -136,4 +138,43 @@ fn verify_bundles() -> Unit raise {
     fail("Expected verified strict repair and pending strategy review")
   }
   println("ZIP: conflict, pending recreation, verified repair, strategy review")
+}
+
+///|
+/// Read ZIP bytes directly in the JS consumer. No subprocess is involved.
+extern "js" fn read_file(path : String) -> Bytes =
+  #| path=>new Uint8Array(process.getBuiltinModule("fs").readFileSync(path))
+
+///|
+fn debian(dir : String) -> Unit raise {
+  let original = read_file(dir + "/debian-bad.zip")
+  let pending = read_file(dir + "/debian-pending.zip")
+  let rebuilt = read_file(dir + "/debian-rebuilt.zip")
+  let pause = read_file(dir + "/debian-pause.zip")
+  let unit = "ssh.socket"
+  guard @bundle.read(original) is Ok(bad) && bad.exit_code == 1 &&
+    @bundle.read(pending) is Ok(gap) && gap.exit_code == 2 &&
+    @bundle.read(rebuilt) is Ok(good) && good.exit_code == 0 else {
+    fail("Expected conflict, unverified recreation, clear")
+  }
+  guard @bundle.compare_repairs(original,pending,unit) is Ok(waiting) &&
+    waiting.exit_code == 2 && waiting.timeline is [_, last] &&
+    last.pending[0].unit == unit && last.pending[0].since == "candidate" else {
+    fail("Expected ssh.socket to need recreation at candidate")
+  }
+  guard @bundle.compare_repairs(original,rebuilt,unit) is Ok(report) &&
+    report.status == "verified" && report.stages[0].resolved is [pair] &&
+    pair.port == 9090 && pair.first.setting.source.line == Some(7) &&
+    pair.second.setting.source.line == Some(3) &&
+    pair.first.setting.source.path.has_suffix("cockpit.socket") &&
+    pair.second.setting.source.path.has_suffix("20-move-port.conf") else {
+    fail("Expected exactly one resolved overlap with both source locations")
+  }
+  let allowed = ["cockpit.socket",unit]
+  guard @bundle.compare_repairs(original,pause,unit) is Ok(strict) && strict.exit_code == 2 &&
+    @bundle.compare_strategy(original,pause,unit,allowed) is Ok(review) &&
+    review.status == "review_required" && review.exit_code == 2 &&
+    review.affected == allowed else { fail("Expected a separate strategy review") }
+  println("Debian: TCP 9090 cockpit.socket:7 + 20-move-port.conf:3")
+  println("SSH: candidate recreation required -> verified, pause still requires review")
 }

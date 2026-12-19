@@ -146,6 +146,28 @@ fn delivery(r : Release) -> Json raise {
   )
   expect(!exists(denied), "Accepted receipt produced by another tool")
   runs["changed_tool"] = { "exit_code": 3 }
+  let altered = read_json(passed)
+  obj(att(altered, "rollout"))["unexpected"] = true
+  let tampered = r.root + "/edited-receipt.json"
+  write_json(tampered, altered)
+  ignore(
+    r.command(
+      ["release", "--bundle", file, "--receipt", tampered, "--marker", denied],
+      3,
+    ),
+  )
+  expect(!exists(denied), "Accepted an edited receipt")
+  runs["edited_receipt"] = { "exit_code": 3 }
+  ignore(
+    r.command(
+      ["release", "--bundle", file, "--receipt", passed, "--marker", denied],
+      0,
+    ),
+  )
+  expect(
+    key(read_json(denied), "bundle_sha256") == hash(original),
+    "Passing receipt changed",
+  )
   println("Delivery: 1/0/3, different CLI rejected")
   { "host": os_name(), "release_sha256": r.digest, "runs": Json::object(runs) }
 }

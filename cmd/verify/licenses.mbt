@@ -125,6 +125,15 @@ fn audit(data : Bytes) -> Json raise {
       }
     }
   }
+  for name, expected in debian_variants() {
+    let path = "samples/" + name
+    let bytes = content(z, path)
+    expect(bytes == expected, "Unexpected Debian plan variant " + name)
+    samples[path] = Json::object({
+      "sha256": Json::string(hash(bytes)),
+      "licenses": inspect_sample(bytes),
+    })
+  }
   expect(regressions.length() == 12, "Missing license mutations")
   println("Debian ZIPs and notices match. 12 license mutations rejected.")
   {

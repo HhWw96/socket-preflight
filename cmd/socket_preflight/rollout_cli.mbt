@@ -7,7 +7,10 @@ extern "js" fn split_plan_path(file : String) -> FixedArray[String] =
   #| }
 
 ///|
-extern "js" fn stage_root_reference(directory : String, root : String) -> FixedArray[String] =
+extern "js" fn stage_root_reference(
+  directory : String,
+  root : String,
+) -> FixedArray[String] =
   #| (directory, root) => {
   #|   const path = process.getBuiltinModule("node:path");
   #|   if (path.parse(root).root && !path.isAbsolute(root)) return ["", "", ""];
@@ -26,7 +29,10 @@ extern "js" fn stage_root_reference(directory : String, root : String) -> FixedA
   #| }
 
 ///|
-fn read_rollout(file : String, roots : Map[String, String]) -> Result[@deployment.LoadedRollout, String] {
+fn read_rollout(
+  file : String,
+  roots : Map[String, String],
+) -> Result[@deployment.LoadedRollout, String] {
   let location = split_plan_path(file)
   let directory = location[0]
   let content = probe(open_probe(directory), location[1], "read")
@@ -34,18 +40,20 @@ fn read_rollout(file : String, roots : Map[String, String]) -> Result[@deploymen
     return Err("Cannot read rollout plan (\{content[0]}).")
   }
   @deployment.decode_plan(content[1], fn(label, root) {
-  let reference = stage_root_reference(directory, root)
-  if reference[0].is_empty() {
-    return Err("\{label}: Ambiguous stage root.")
-  }
-  let kind = probe(open_probe(reference[0]), reference[1], "kind")[0]
-  if kind != "directory" {
-    return Err("\{label}: Stage root must match an existing directory exactly (\{kind}).")
-  }
-  let resolved = reference[2]
-  roots[label] = resolved
-  let reader = open_probe(resolved)
-  Ok((path, op) => probe(reader, path, op))
+    let reference = stage_root_reference(directory, root)
+    if reference[0].is_empty() {
+      return Err("\{label}: Ambiguous stage root.")
+    }
+    let kind = probe(open_probe(reference[0]), reference[1], "kind")[0]
+    if kind != "directory" {
+      return Err(
+        "\{label}: Stage root must match an existing directory exactly (\{kind}).",
+      )
+    }
+    let resolved = reference[2]
+    roots[label] = resolved
+    let reader = open_probe(resolved)
+    Ok((path, op) => probe(reader, path, op))
   })
 }
 
@@ -59,7 +67,10 @@ fn show_rollout_stage(label : String, stage : @preflight.Comparison) -> Unit {
 }
 
 ///|
-fn emit_checkpoint_rollout(report : @preflight.CheckpointRolloutReport, json : Bool) -> Unit {
+fn emit_checkpoint_rollout(
+  report : @preflight.CheckpointRolloutReport,
+  json : Bool,
+) -> Unit {
   if json {
     println(@json.to_json(report).stringify(indent=2))
   } else {
@@ -90,7 +101,8 @@ fn run_rollout(args : ArrayView[String]) -> Unit {
   }
   let roots : Map[String, String] = Map([])
   let required_args = if json || sarif { 3 } else { 2 }
-  let input = if !(json && sarif) && args.length() == required_args &&
+  let input = if !(json && sarif) &&
+    args.length() == required_args &&
     options.length() == 2 &&
     options[0] == "--plan" &&
     !options[1].is_empty() &&
@@ -101,14 +113,34 @@ fn run_rollout(args : ArrayView[String]) -> Unit {
   }
   let report = match input {
     Ok(@deployment.Legacy(plan)) => @preflight.analyze_rollout(plan)
-    Ok(@deployment.Staged(baseline, stages, candidate, require_clear, rebind_units)) => {
+    Ok(
+      @deployment.Staged(
+        baseline,
+        stages,
+        candidate,
+        require_clear,
+        rebind_units,
+      ),
+    ) => {
       let result = @preflight.analyze_staged_rollout_with_rebinds(
-        baseline, stages, candidate, rebind_units, require_clear~,
+        baseline,
+        stages,
+        candidate,
+        rebind_units,
+        require_clear~,
       )
       if sarif {
-        let stages = result.checkpoints.map(checkpoint => (checkpoint.name, Some(checkpoint.result)))
+        let stages = result.checkpoints.map(checkpoint => {
+          (checkpoint.name, Some(checkpoint.result))
+        })
         stages.push(("candidate", result.candidate))
-        emit_rollout_sarif(stages, roots, result.issues, result.exit_code, require_clear~)
+        emit_rollout_sarif(
+          stages,
+          roots,
+          result.issues,
+          result.exit_code,
+          require_clear~,
+        )
       } else {
         emit_checkpoint_rollout(result, json)
       }
@@ -119,7 +151,9 @@ fn run_rollout(args : ArrayView[String]) -> Unit {
   if sarif {
     emit_rollout_sarif(
       [("transition", report.transition), ("candidate", report.candidate)],
-      roots, report.issues, report.exit_code,
+      roots,
+      report.issues,
+      report.exit_code,
     )
     return
   }

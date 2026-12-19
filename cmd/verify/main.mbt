@@ -45,16 +45,22 @@ fn run(args : ArrayView[String]) -> Unit raise {
     )
     checked_release(data, args[3])
   }
+  if suite == "timings" {
+    write_json(output, measure_packages(data))
+    return
+  }
   let root = temp_root()
   defer clean_temp(root)
   let release = extract(data, root)
   match suite {
+    "debian" => write_json(output, verify_debian(release))
     "licenses" => write_json(output, audit(data))
     "cli" | "paths" | "rollout" => write_json(output, replay(release, suite))
     "repair" => write_json(output, check_repairs(release, Some(args[4])))
     "bundle" => write_json(output, check_bundles(release))
     "pipeline" => write_json(output, delivery(release))
     "public" => {
+      write_json(output + "/debian-scenarios.json", verify_debian(release))
       write_json(output + "/license-audit.json", audit(data))
       write_json(output + "/public-pipeline.json", delivery(release))
       let proof = check_repairs(release, None)

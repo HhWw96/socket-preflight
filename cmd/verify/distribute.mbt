@@ -68,15 +68,23 @@ fn check_consumer() -> Unit raise {
     copy_file("examples/moonbit_consumer/" + file, consumer + "/" + file)
   }
   write_bytes(dir + "/moon.work", b"members = [\"preflight\", \"consumer\"]\n")
+  for name, bytes in debian_variants() {
+    write_bytes(consumer + "/samples/" + name, bytes)
+  }
+  copy_file(
+    "verification/debian/debian-bad.zip",
+    consumer + "/samples/debian-bad.zip",
+  )
   let output = moon_cmd(
-    ["run", "--target", "js", "--frozen", "--deny-warn", "."],
+    ["run", "--target", "js", "--frozen", "--deny-warn", ".", "--", "samples"],
     cwd=consumer,
   )
   let expected = [
     "transition: legacy.socket and next.socket overlap on TCP 45391", "preview: legacy.socket both -> ipv6-only",
     "timeline: switch needs recreation before candidate", "repair: one conflict resolved with final port preserved",
     "strategy: explicit review required", "candidate: selective recreation verified",
-    "ZIP: conflict, pending recreation, verified repair, strategy review",
+    "ZIP: conflict, pending recreation, verified repair, strategy review", "Debian: TCP 9090 cockpit.socket:7 + 20-move-port.conf:3",
+    "SSH: candidate recreation required -> verified, pause still requires review",
   ]
   expect(
     output.replace_all(old="\r\n", new="\n") == expected.join("\n"),
@@ -147,6 +155,9 @@ fn build_release() -> Bytes raise {
       load_bytes(name)
     }
     @deployment.store_entry(z, name, bytes[:])
+  }
+  for name, data in debian_variants() {
+    @deployment.store_entry(z, "samples/" + name, data[:])
   }
   let archive = @zip.write(z, max_output_bytes=33554432)
   ignore(audit(archive))

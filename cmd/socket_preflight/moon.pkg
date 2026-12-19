@@ -10,4 +10,6 @@ import {
 
 pkgtype(kind: "executable")
 
-options("allow-experimental-packages": ["moonbitlang/core/archive/zip"])
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

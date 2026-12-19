@@ -14,13 +14,20 @@ fn run_repair(args : ArrayView[String]) -> Unit {
   }
   guard args.last() == Some("--json") &&
     params is ["--original", old, "--proposed", next, "--unit", unit] else {
-    emit_comparison(@preflight.comparison_error("Expected repair --original PLAN --proposed PLAN --unit NAME --json"), true)
+    emit_comparison(
+      @preflight.comparison_error(
+        "Expected repair --original PLAN --proposed PLAN --unit NAME --json",
+      ),
+      true,
+    )
     return
   }
   match (load_deployment(old), load_deployment(next)) {
     (Ok(original), Ok(proposed)) => {
       if allowances is Some(names) {
-        let review = @preflight.compare_strategy(original, proposed, unit, names)
+        let review = @preflight.compare_strategy(
+          original, proposed, unit, names,
+        )
         println(@json.to_json(review).stringify())
         exit_status(review.exit_code)
         return

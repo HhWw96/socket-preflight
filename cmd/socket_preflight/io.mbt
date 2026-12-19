@@ -33,7 +33,7 @@ extern "js" fn fs_info(file : String, operation : String) -> FixedArray[String] 
   #| }
 
 ///|
-extern "js" fn fs_read(file : String, limit : Int) -> Bytes =
+extern "js" fn fs_read(file : String, limit : Int32) -> Bytes =
   #| (file,limit)=>{
   #|   const fs=process.getBuiltinModule("fs");
   #|   try {
@@ -91,23 +91,33 @@ extern "js" fn stderr(text : String) -> Unit =
 ///|
 fn info(file : String, op : String) -> String raise {
   let reply = fs_info(file, op)
-  if reply[0] == "error" { fail(reply[1]) }
+  if reply[0] == "error" {
+    fail(reply[1])
+  }
   reply[0]
 }
 
 ///|
-fn bounded(file : String, limit? : Int = 33554432) -> Bytes raise {
-  if info(file, "exact") != "file" { fail("Expected regular file") }
+fn bounded(file : String, limit~ : Int32 = 33554432) -> Bytes raise {
+  if info(file, "exact") != "file" {
+    fail("Expected regular file")
+  }
   let bytes = fs_read(file, limit)
-  if bytes[0] == 1 { fail("File exceeds the expanded-size limit") }
-  if bytes[0] != 0 { fail("Cannot read stable input") }
+  if bytes[0] == 1 {
+    fail("File exceeds the expanded-size limit")
+  }
+  if bytes[0] != 0 {
+    fail("Cannot read stable input")
+  }
   bytes[1:].to_owned()
 }
 
 ///|
 fn save_bytes(file : String, data : Bytes) -> Unit raise {
   let message = fs_write(file, data)
-  if message != "" { fail(message) }
+  if message != "" {
+    fail(message)
+  }
 }
 
 ///|
@@ -124,12 +134,20 @@ fn document(bytes : Bytes) -> Json raise {
 
 ///|
 fn attr(value : Json, name : String) -> Json {
-  if value is Object(fields) { fields.get(name).unwrap_or(@json.null) } else { @json.null }
+  if value is Object(fields) {
+    fields.get(name).unwrap_or(@json.null)
+  } else {
+    @json.null
+  }
 }
 
 ///|
 fn items(value : Json) -> Array[Json] {
-  if value is Array(values) { values } else { [] }
+  if value is Array(values) {
+    values
+  } else {
+    []
+  }
 }
 
 ///|
@@ -144,14 +162,16 @@ fn field(value : Json, name : String) -> String {
 ///|
 priv struct Pack {
   archive : @zip.Archive
-  mut count : Int
-  mut remaining : Int
+  mut count : Int32
+  mut remaining : Int32
 }
 
 ///|
 fn Pack::insert(self : Pack, key : String, data : Bytes) -> Unit raise {
   self.count += 1
-  if self.count > 4096 || data.length() > self.remaining { fail("Entry or expanded-size limit") }
+  if self.count > 4096 || data.length() > self.remaining {
+    fail("Entry or expanded-size limit")
+  }
   self.remaining -= data.length()
   @deployment.store_entry(self.archive, key, data[:])
 }
@@ -159,11 +179,15 @@ fn Pack::insert(self : Pack, key : String, data : Bytes) -> Unit raise {
 ///|
 fn Pack::walk(self : Pack, directory : String, prefix : String) -> Unit raise {
   let entries = fs_info(directory, "list")
-  if entries[0] != "ok" { fail(entries[1]) }
+  if entries[0] != "ok" {
+    fail(entries[1])
+  }
   for entry in entries[1:] {
     let path = directory + "/" + entry
     let key = prefix + entry
-    if !@deployment.safe_path(key) { fail("Invalid portable name: \{key}") }
+    if !@deployment.safe_path(key) {
+      fail("Invalid portable name: \{key}")
+    }
     match info(path, "kind") {
       "file" => self.insert(key, bounded(path, limit=self.remaining))
       "dir" => {
@@ -178,33 +202,48 @@ fn Pack::walk(self : Pack, directory : String, prefix : String) -> Unit raise {
 ///|
 fn package_zip(opts : Map[String, String]) -> Unit raise {
   let output = opts["--output"]
-  let pack : Pack = { archive: @zip.Archive(), count: 0, remaining: 67108864 }
+  let pack : Pack = { archive: @zip.Archive(), count: 0, remaining: 67108864, }
   if opts.get("--plan") is Some(plan) {
     let data = bounded(plan, limit=262144)
     let base = info(plan, "parent")
     let doc = document(data)
-    let stages = [attr(doc, "baseline"), attr(doc, "candidate")] + items(attr(doc, "checkpoints"))
-    if attr(doc, "transition") != @json.null { stages.push(attr(doc, "transition")) }
+    let stages = [attr(doc, "baseline"), attr(doc, "candidate")] +
+      items(attr(doc, "checkpoints"))
+    if attr(doc, "transition") != @json.null {
+      stages.push(attr(doc, "transition"))
+    }
     let directories : Array[String] = []
     for stage in stages {
       guard attr(stage, "root") is String(path) && @deployment.safe_path(path) else {
         fail("Invalid relative stage root")
       }
-      if info(base + "/" + path, "exact") != "dir" { fail("Expected stage directory") }
+      if info(base + "/" + path, "exact") != "dir" {
+        fail("Expected stage directory")
+      }
       directories.push(path)
     }
     let names = fs_info(base, "list")
-    if names[0] != "ok" { fail(names[1]) }
+    if names[0] != "ok" {
+      fail(names[1])
+    }
     for name in names[1:] {
-      if name == "notices" { directories.push(name) }
-      if name == "provenance.json" { pack.insert(name, bounded(base + "/" + name)) }
+      if name == "notices" {
+        directories.push(name)
+      }
+      if name == "provenance.json" {
+        pack.insert(name, bounded(base + "/" + name))
+      }
     }
     directories.sort()
     let selected = []
     for root in directories {
-      if selected.any(p => p == root || root.has_prefix(p + "/")) { continue }
+      if selected.any(p => p == root || root.has_prefix(p + "/")) {
+        continue
+      }
       let path = base + "/" + root
-      if info(path, "exact") != "dir" || inside(output, path) { fail("Invalid source or output path") }
+      if info(path, "exact") != "dir" || inside(output, path) {
+        fail("Invalid source or output path")
+      }
       pack.insert(root + "/", b"")
       pack.walk(path, root + "/")
       selected.push(root)
@@ -212,7 +251,9 @@ fn package_zip(opts : Map[String, String]) -> Unit raise {
     pack.insert("plan.json", data)
   } else {
     let base = opts["--input"]
-    if info(base, "exact") != "dir" || inside(output, base) { fail("Invalid source or output path") }
+    if info(base, "exact") != "dir" || inside(output, base) {
+      fail("Invalid source or output path")
+    }
     pack.walk(base, "")
   }
   let data = @zip.write(pack.archive, max_output_bytes=33554432)
