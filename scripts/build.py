@@ -72,6 +72,7 @@ def main():
     run([moon, "build", *flags, "--release", "cmd/socket_preflight"], env)
 
     version = module_version()
+    run([moon, "build", *flags, "--release", "cmd/verify"], env)
     js = ROOT / "_build/js/release/build/cmd/socket_preflight/socket_preflight.js"
     dist = ROOT / "dist"
     name = f"socket-preflight-v{version}"

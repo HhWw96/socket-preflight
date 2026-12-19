@@ -111,3 +111,11 @@ def reset_matrix():
                     f"[Socket]\n{key}=\nListenStream={incoming}\n",
             }
             yield label, files, {"peer.socket": [peer], "move.socket": [incoming]}, int(conflict), key
+
+def put(root, relative, data):
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(data, bytes):
+        path.write_bytes(data)
+    else:
+        path.write_text(data, encoding="utf-8")
