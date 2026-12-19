@@ -87,14 +87,15 @@ def verify(archive, expected, reports):
         reports.mkdir(parents=True, exist_ok=True)
         for script, name, flags in (
             ("verify_licenses", "licenses", []),
-            ("verify_release", "release", []),
             ("verify_bundle_gate", "bundle-gate", ["--inputs", ROOT / "verification/debian"]),
             ("verify_deployment_pipeline", "pipeline", []),
-            ("verify_repair", "repair-checks", ["--sha256", digest,
-                                                "--observations", reports / "observations"]),
         ):
             subprocess.run([sys.executable, "-X", "utf8", ROOT / "scripts" / (script + ".py"),
                             target, *flags, "--report", reports / (name + ".json")], cwd=ROOT, check=True)
+        tool = ROOT / "_build/js/release/build/cmd/verify/verify.js"
+        subprocess.run(["node", tool, "release", target, reports / "release.json"], cwd=ROOT, check=True)
+        subprocess.run(["node", tool, "repair", target, reports / "repair-checks.json", digest,
+                        reports / "observations"], cwd=ROOT, check=True)
         subprocess.run(["node", ROOT / "_build/js/release/build/cmd/verify/verify.js",
                         "paths", target, reports / "case-paths.json"], cwd=ROOT, check=True)
         result = summarize(reports, digest, version, cli_digest)
