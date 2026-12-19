@@ -313,6 +313,11 @@ def verify_release(release, digest, out):
                 report = json.loads(proc.stdout)
                 assert proc.returncode == report["exit_code"] == expected, report
                 emit({"stage_environment_check": label, "report": report})
+        if release_version >= (0, 2, 6):
+            from verify_continuous import verify_cutover
+            if not __debug__:
+                raise RuntimeError("Run this suite with assertions enabled")
+            emit(verify_cutover(cli, work, REPETITIONS))
         if release_version >= (0, 0, 27):
             emit(verify_binding_reconfiguration(cli, work, selective=release_version >= (0, 0, 29)))
     count = sum(len(row["attempts"]) for row in rows)
