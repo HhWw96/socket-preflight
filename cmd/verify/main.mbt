@@ -14,7 +14,10 @@ fn run(args : ArrayView[String]) -> Unit raise {
   match suite {
     "cli" | "paths" | "rollout" => write_json(output, replay(release, suite))
     "repair" => write_json(output, check_repairs(release, Some(args[4])))
+    "bundle" => write_json(output,check_bundles(release))
+    "pipeline" => write_json(output,delivery(release))
     "public" => {
+      write_json(output + "/public-pipeline.json",delivery(release))
       let proof = check_repairs(release, None)
       write_json(output + "/public-repair.json", proof)
       expect(proof == read_json(output + "/repair-checks.json"), "Public repair results differ")
