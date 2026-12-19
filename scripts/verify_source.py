@@ -47,7 +47,8 @@ def main():
             except ValueError:
                 continue
             raise AssertionError("Accepted reports from different release or CLI bytes")
-        run("verify_repair.py", archive, "--report", current / "repair-checks.json")
+        run("verify_repair.py", archive, "--sha256", digest, "--report", current / "repair-checks.json",
+            "--observations", current / "observations")
         for path in current.glob("*.json"):
             shutil.copyfile(path, reports / path.name)
     release_report = reports / "release.json"

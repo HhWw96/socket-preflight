@@ -4,6 +4,8 @@
 import argparse
 import hashlib
 import json
+import shutil
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
@@ -94,6 +96,33 @@ def exercise(root, cli):
         assert report["status"] == status and result.returncode == 2, report
         assert report["affected"] == ["legacy.socket", "next.socket"]
         checks[label] = status
+    choice = package(pause, "pause.zip")
+    strategy = ["--strategy", "--allow-interruption", "legacy.socket,next.socket"]
+    review = gate("review-only", choice, 2, *strategy)
+    assert not (review / "receipt.json").exists()
+    key = json.loads((review / "comparison.json").read_bytes())["review_id"]
+    confirm = strategy + ["--accept", key]
+    approved = gate("confirmed", choice, 0, *confirm)
+    assert json.loads((approved / "selection.json").read_bytes())["review_id"] == key
+    assert json.loads((approved / "would-deploy.json").read_bytes())["bundle_sha256"] == hashlib.sha256(choice.read_bytes()).hexdigest()
+    wrong = gate("not-reviewed", choice, 3, *strategy, "--accept", "0" * 64)
+    assert not (wrong / "receipt.json").exists()
+    gate("changed-allowance", choice, 3, "--strategy", "--allow-interruption", "next.socket", "--accept", key)
+    gate("unexpected-strict-selection", target, 3, "--accept", key)
+    # The two alternatives have identical effective plans and both pass
+    # the ordinary gate. Whitespace alone changes the selected artifact.
+    copy = sample / "same-plan.json"
+    copy.write_bytes(pause.read_bytes() + b"\n")
+    other = package(copy, "also-clear.zip")
+    script("gate_bundle.py", "--bundle", other, "--cli", cli, "--report", root / "also-clear.json")
+    swapped = gate("changed-clear-zip", other, 3, *confirm)
+    assert not (swapped / "receipt.json").exists()
+    altered = root / "changed.cjs"
+    altered.write_bytes(cli.read_bytes() + b"\n")
+    script("repair_gate.py", "--original", source, "--proposed", choice, "--unit", "next.socket",
+           "--cli", altered, "--out", root / "changed-tool", *confirm, code=3)
+    assert not (root / "changed-tool" / "receipt.json").exists()
+    checks["changed-tool"] = 3
     return checks
 
 
@@ -101,14 +130,40 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("archive", type=Path)
     ap.add_argument("--report", required=True, type=Path)
+    ap.add_argument("--sha256", help="Expected release digest before any example runs")
+    ap.add_argument("--observations", type=Path)
     args = ap.parse_args()
     archive = args.archive.resolve(strict=True)
+    data = archive.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if args.sha256 is not None and digest != args.sha256.lower():
+        raise ValueError("Wrong release digest")
     with tempfile.TemporaryDirectory(prefix="repair-") as tmp:
         root = Path(tmp).resolve(strict=True)
-        with zipfile.ZipFile(archive) as release:
+        with zipfile.ZipFile(BytesIO(data)) as release:
             release.extractall(root)
         checks = exercise(root, root / (archive.stem + ".cjs"))
-    proof = {"archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(), "checks": checks}
+        if args.observations:
+            evidence = args.observations
+            evidence.mkdir()
+            cases = {"automatic-recheck": 0, "review-only": 2, "confirmed": 0,
+                     "changed-clear-zip": 3, "comparison-is-not-a-receipt": 3}
+            for case, code in cases.items():
+                assert checks[case] == code
+                target = evidence / case
+                target.mkdir()
+                for path in (root / case).glob("*.json"):
+                    shutil.copyfile(path, target / path.name)
+                if case == "comparison-is-not-a-receipt":
+                    shutil.copyfile(root / "automatic-recheck/comparison.json", target / "rejected.json")
+                if case == "changed-clear-zip":
+                    shutil.copyfile(root / "also-clear.json", target / "independent-pass.json")
+                allowed = (target / "would-deploy.json").exists()
+                assert allowed == (code == 0)
+                row = {"case": case, "exit_code": checks[case], "archive_sha256": digest,
+                       "would_deploy": allowed, "fixture_rehearsal": True}
+                (target / "outcome.json").write_text(json.dumps(row, indent=2), encoding="utf-8")
+    proof = {"archive_sha256": digest, "checks": checks}
     args.report.write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print(len(checks), "repair checks passed")
 

@@ -1,0 +1,47 @@
+name: Verify five repair handoffs on published fixtures
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+      release_sha256:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  repair-examples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.13.0'
+      - name: Download the selected release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" --pattern "socket-preflight-$TAG.zip"
+      - name: Verify digest and rehearse with synthetic choices on bundled examples
+        env:
+          TAG: ${{ inputs.release_tag }}
+          EXPECTED: ${{ inputs.release_sha256 }}
+        run: |
+          [[ "$EXPECTED" =~ ^[A-Fa-f0-9]{64}$ ]]
+          python3 scripts/verify_repair.py "socket-preflight-$TAG.zip" --sha256 "$EXPECTED" --report checks.json --observations observations
+      - uses: actions/upload-artifact@v6
+        with:
+          name: repair-handoffs
+          path: |
+            checks.json
+            observations/
+          if-no-files-found: error
