@@ -49,5 +49,14 @@ fn main {
   guard pending.exit_code == 2 && passed.exit_code == 0 && passed.complete else {
     abort("Expected verified recreation of legacy.socket to allow the candidate")
   }
+  let chain : @preflight.DeploymentPlan = {
+    baseline, checkpoints: [{ name: "switch", stage: candidate }], candidate,
+    require_clear: true, rebind_units: Map([("candidate", ["legacy.socket"])]),
+  }
+  guard @preflight.trace_rebinds(chain) is Ok([first, last]) &&
+    first.pending[0].since == "switch" && last.pending.is_empty() else {
+    abort("Late confirmation must not erase the switch gap")
+  }
+  println("timeline: switch needs recreation before candidate")
   println("candidate: selective recreation verified")
 }

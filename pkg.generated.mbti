@@ -48,6 +48,8 @@ pub fn supported_drop_in_name(String) -> Bool
 
 pub fn supported_unit_name(String) -> Bool
 
+pub fn trace_rebinds(DeploymentPlan) -> Result[Array[RebindStep], String]
+
 pub fn uncovered(String, String, Source?) -> Issue
 
 pub let version : String
@@ -113,6 +115,14 @@ pub(all) struct Conflict {
   second : Listener
 }
 pub fn Conflict::to_json(Self) -> @json.Json
+
+pub(all) struct DeploymentPlan {
+  baseline : StageInput
+  checkpoints : Array[StagedCheckpoint]
+  candidate : StageInput
+  require_clear : Bool
+  rebind_units : Map[String, Array[String]]
+}
 
 pub(all) struct DropIn {
   basename : String
@@ -184,6 +194,13 @@ pub(all) struct Listener {
 pub fn Listener::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
+pub(all) struct PendingRebind {
+  unit : String
+  since : String
+}
+pub fn PendingRebind::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
 pub(all) struct RebindChange {
   unit : String
   environment_changed : Bool
@@ -192,6 +209,16 @@ pub(all) struct RebindChange {
   after : Array[Listener]
 }
 pub fn RebindChange::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct RebindStep {
+  stage : String
+  changes : Array[RebindChange]
+  declared : Array[String]
+  rebind_all : Bool
+  pending : Array[PendingRebind]
+}
+pub fn RebindStep::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub(all) struct Report {
