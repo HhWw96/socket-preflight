@@ -24,6 +24,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.13.0'
+      - uses: hustcer/setup-moonbit@31d563abde3bedd3ea78c9c53d4c02fa76e71178
+        with:
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
       - name: Download the selected release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,7 +41,7 @@ jobs:
           EXPECTED: ${{ inputs.release_sha256 }}
         run: |
           [[ "$EXPECTED" =~ ^[A-Fa-f0-9]{64}$ ]]
-          python3 scripts/verify_repair.py "socket-preflight-$TAG.zip" --sha256 "$EXPECTED" --report checks.json --observations observations
+          moon run --target js --frozen cmd/verify -- repair "socket-preflight-$TAG.zip" checks.json "$EXPECTED" observations
       - name: Confirm the CLI records every exercised handoff
         run: test "$(find observations -name outcome.json | wc -l)" -eq 5
       - uses: actions/upload-artifact@v6
