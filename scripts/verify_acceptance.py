@@ -38,6 +38,12 @@ def summarize(reports, digest, version, cli_digest):
            for r in (cli, rollout, paths)) or any(
                r["release_sha256"] != digest for r in (licenses, gate, pipeline)):
         raise ValueError("Reports refer to different release bytes or versions")
+    repair = load("repair-checks")
+    handoffs = {"automatic-recheck": 0, "review-only": 2, "confirmed": 0,
+                "changed-clear-zip": 3, "comparison-is-not-a-receipt": 3}
+    if (repair["archive_sha256"] != digest or repair["cli_sha256"] != cli_digest
+            or any(repair["checks"].get(k) != code for k, code in handoffs.items())):
+        raise ValueError("Inconsistent repair evidence")
     runs = pipeline["runs"]
     for name, expected in (("bad", 1), ("fixed", 0)):
         receipt = runs[name]["gate"]
@@ -54,10 +60,11 @@ def summarize(reports, digest, version, cli_digest):
         "bundle_checks_passed": len(gate["checks"]) - len(skipped), "bundle_skips": skipped,
         "case_sensitive": paths["case_sensitive"], "path_checks": len(paths["checks"]),
         "license_regressions": len(licenses["regressions"]),
+        "repair_checks": len(repair["checks"]), "repair_handoffs": handoffs,
         "gate_exit_codes": {name: runs[name]["gate"]["exit_code"] for name in ("bad", "fixed")}
                            | {"changed_zip": runs["changed_zip"]["exit_code"]},
         "report_sha256": {name + ".json": hashlib.sha256((reports / (name + ".json")).read_bytes()).hexdigest()
-                          for name in ("release", "licenses", "case-paths", "bundle-gate", "pipeline")},
+                          for name in ("release", "licenses", "case-paths", "bundle-gate", "pipeline", "repair-checks")},
     }
 
 
@@ -84,6 +91,8 @@ def verify(archive, expected, reports):
             ("verify_bundle_gate", "bundle-gate", ["--inputs", ROOT / "verification/debian"]),
             ("verify_deployment_pipeline", "pipeline", []),
             ("verify_case_paths", "case-paths", []),
+            ("verify_repair", "repair-checks", ["--sha256", digest,
+                                                "--observations", reports / "observations"]),
         ):
             subprocess.run([sys.executable, "-X", "utf8", ROOT / "scripts" / (script + ".py"),
                             target, *flags, "--report", reports / (name + ".json")], cwd=ROOT, check=True)

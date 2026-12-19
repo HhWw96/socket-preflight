@@ -31,10 +31,14 @@ pub(all) struct StrategyReport {
 pub extend StrategyReport with @json.ToJson::{to_json}
 
 ///|
-fn strategy_steps(plan : DeploymentPlan) -> Array[StrategyStep] {
+fn strategy_steps(
+  plan : DeploymentPlan,
+  scans : Map[String, Report],
+) -> Array[StrategyStep] {
   let steps = [StagedCheckpoint::{ name: "baseline", stage: plan.baseline }] + plan.ordered()
   steps.map(p => {
     let report = analyze_group(p.stage.units, p.stage.environment)
+    scans[p.name] = report
     let units = p.stage.units.map(u => u.name)
     units.sort_by(compare_ascii_paths)
     StrategyStep::{ stage: p.name, units, conflicts: report.conflicts, omitted: report.conflicts_omitted }
@@ -53,11 +57,42 @@ fn participants(steps : Array[StrategyStep]) -> Array[String] {
 }
 
 ///|
-/// Only schedule changes and temporary port overrides are in scope. Compare
-/// each unit separately so a missing peer cannot mask a changed bind address.
-fn strategy_shape(stage : StageInput, unit : String, temporary : String) -> Array[String] {
-  let report = analyze_group(stage.units.filter(u => u.name == unit), stage.environment)
-  endpoint_keys(report, temporary)
+/// Precompute shapes once. Preserve repeated bindings within each service.
+fn strategy_shapes(
+  scans : Map[String, Report],
+  temporary : String,
+) -> Map[String, Array[(Environment, Array[String])]] {
+  let shapes : Map[String, Array[(Environment, Array[String])]] = Map([])
+  for _, scan in scans {
+    guard scan.environment is Some(environment) else { continue }
+    for unit in scan.units {
+      let keys = endpoint_keys({ ..scan, units: [unit] }, temporary)
+      let options = shapes.get(unit.name).unwrap_or([])
+      options.push((environment, keys))
+      shapes[unit.name] = options
+    }
+  }
+  shapes
+}
+
+///|
+/// An inherited baseline conflict is not a blocking regression under the
+/// default policy. An unrelated new conflict cannot make it eligible.
+fn blocks_selected(
+  before : CheckpointRolloutReport,
+  unit : String,
+  require_clear : Bool,
+) -> Bool {
+  let matches = fn(result : Comparison) -> Bool {
+    let conflicts = if require_clear {
+      result.candidate.map_or([], scan => scan.conflicts)
+    } else {
+      result.new_conflicts
+    }
+    conflicts.any(c => c.first.unit == unit || c.second.unit == unit)
+  }
+  before.checkpoints.any(point => matches(point.result)) ||
+    before.candidate.map_or(false, matches)
 }
 
 ///|
@@ -81,8 +116,10 @@ pub fn compare_strategy(
     }
   }
   let reasons : Array[String] = []
-  let old : Array[StrategyStep] = if invalid { [] } else { strategy_steps(original) }
-  let next : Array[StrategyStep] = if invalid { [] } else { strategy_steps(proposed) }
+  let left_scans = Map([])
+  let right_scans = Map([])
+  let old : Array[StrategyStep] = if invalid { [] } else { strategy_steps(original, left_scans) }
+  let next : Array[StrategyStep] = if invalid { [] } else { strategy_steps(proposed, right_scans) }
   let affected : Array[String] = []
   let mut covered = !invalid && before.complete && after.complete
   let mut timeline : Array[RebindStep] = []
@@ -97,21 +134,20 @@ pub fn compare_strategy(
       ("baseline", original.baseline, proposed.baseline),
       ("candidate", original.candidate, proposed.candidate),
     ] {
-      let left = analyze_group(a.units, a.environment)
-      let right = analyze_group(b.units, b.environment)
+      let left = left_scans[label]
+      let right = right_scans[label]
       if target_changed(a.environment, b.environment) ||
         endpoint_keys(left, "") != endpoint_keys(right, "") {
         reasons.push("\{label}: different target")
       }
     }
-    let scheduled = original.ordered()
-    scheduled.push({ name: "baseline", stage: original.baseline })
+    let shapes = strategy_shapes(left_scans, temporary_unit)
     for row in proposed.checkpoints {
-      for u in row.stage.units {
-        let shape = strategy_shape(row.stage, u.name, temporary_unit)
-        if !scheduled.any(item => !target_changed(item.stage.environment, row.stage.environment) &&
-          item.stage.units.any(other => other.name == u.name) &&
-          strategy_shape(item.stage, u.name, temporary_unit) == shape) {
+      let scan = right_scans[row.name]
+      for u in scan.units {
+        let shape = endpoint_keys({ ..scan, units: [u] }, temporary_unit)
+        if !shapes.get(u.name).unwrap_or([]).any(option =>
+          !target_changed(option.0, row.stage.environment) && option.1 == shape) {
           reasons.push("\{row.name}: unrecognized binding or environment for \{u.name}")
         }
       }
@@ -134,9 +170,7 @@ pub fn compare_strategy(
       }
     }
     if affected.is_empty() { reasons.push("no schedule change; use strict comparison") }
-    if before.exit_code != 1 || !old.any(step =>
-      step.stage != "baseline" && step.conflicts.any(c =>
-        c.first.unit == temporary_unit || c.second.unit == temporary_unit)) {
+    if before.exit_code != 1 || !blocks_selected(before, temporary_unit, original.require_clear) {
       reasons.push("no original conflict for the selected unit")
     }
     match trace_rebinds(proposed) {

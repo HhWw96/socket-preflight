@@ -47,6 +47,24 @@ def exercise(root, cli):
     run("no-source-conflict", 2, template, original=fix)
     run("still-conflicting", 1, json.loads(bad.read_bytes()))
     run("invalid-plan", 3, dict(template, invalid_field=True))
+    # Keep the packaged reference intact for the later handoff checks.
+    shutil.copytree(sample / "temporary", sample / "edited")
+    override = sample / "edited/usr/lib/systemd/system/next.socket"
+    shifted = "# moved\n" + override.read_text(encoding="utf-8").rstrip() + "\n"
+    altered = dict(template, checkpoints=[dict(template["checkpoints"][0], root="edited")])
+    for name, extra, code in [
+        ("moved-lines", "", 0),
+        ("added-listener", "ListenStream=127.0.0.1:45393\n", 2),
+        ("duplicate-listener", "ListenStream=127.0.0.1:45392\n", 2),
+        ("uncovered-socket", "ListenStream=/tmp/demo.sock\n", 2),
+    ]:
+        override.write_text(shifted + extra, encoding="utf-8")
+        result = run(name, code, altered)
+        if name == "uncovered-socket":
+            assert not result["complete"]
+    run("recreated-inactive-unit", 3, dict(template, candidate=dict(candidate, rebind_units=["legacy.socket"])))
+    run("duplicate-recreation", 3, dict(template, candidate=dict(candidate, rebind_units=["next.socket"] * 2)))
+
     def script(tool, *params, code=0):
         p = subprocess.run([sys.executable, root / tool, *params], cwd=root,
                            capture_output=True, timeout=75)
@@ -142,7 +160,9 @@ def main():
         root = Path(tmp).resolve(strict=True)
         with zipfile.ZipFile(BytesIO(data)) as release:
             release.extractall(root)
-        checks = exercise(root, root / (archive.stem + ".cjs"))
+        cli = root / (archive.stem + ".cjs")
+        cli_digest = hashlib.sha256(cli.read_bytes()).hexdigest()
+        checks = exercise(root, cli)
         if args.observations:
             evidence = args.observations
             evidence.mkdir()
@@ -163,7 +183,7 @@ def main():
                 row = {"case": case, "exit_code": checks[case], "archive_sha256": digest,
                        "would_deploy": allowed, "fixture_rehearsal": True}
                 (target / "outcome.json").write_text(json.dumps(row, indent=2), encoding="utf-8")
-    proof = {"archive_sha256": digest, "checks": checks}
+    proof = {"archive_sha256": digest, "cli_sha256": cli_digest, "checks": checks}
     args.report.write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print(len(checks), "repair checks passed")
 

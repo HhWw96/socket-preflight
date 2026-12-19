@@ -47,8 +47,23 @@ def main():
             except ValueError:
                 continue
             raise AssertionError("Accepted reports from different release or CLI bytes")
-        run("verify_repair.py", archive, "--sha256", digest, "--report", current / "repair-checks.json",
-            "--observations", current / "observations")
+        repair = current / "repair-checks.json"
+        original = repair.read_bytes()
+        for key in ("cli_sha256", "archive_sha256", "checks"):
+            changed = json.loads(original)
+            if key == "checks":
+                changed[key]["changed-clear-zip"] = 0
+            else:
+                changed[key] = wrong
+            repair.write_text(json.dumps(changed), encoding="utf-8")
+            try:
+                summarize(current, digest, module_version(), result["cli_sha256"])
+            except ValueError as error:
+                assert "repair evidence" in str(error)
+            else:
+                raise AssertionError("Accepted mismatched repair report")
+            finally:
+                repair.write_bytes(original)
         for path in current.glob("*.json"):
             shutil.copyfile(path, reports / path.name)
     release_report = reports / "release.json"
