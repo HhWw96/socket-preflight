@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HhWw96/socket-preflight/internal/deployment"
+
+import {
+  "HhWw96/socket-preflight",
+  "moonbitlang/core/archive/zip",
+}
+
+// Values
+pub fn decode_plan(String, (String, String) -> Result[(String, String) -> FixedArray[String], String]) -> Result[LoadedRollout, String]
+
+pub let other_roots : Array[String]
+
+pub fn plan(LoadedRollout) -> @socket-preflight.DeploymentPlan
+
+pub fn safe_path(String) -> Bool
+
+pub fn snapshot((String, String) -> FixedArray[String], Array[String]) -> Result[Array[@socket-preflight.UnitInput], String]
+
+pub fn store_entry(@zip.Archive, String, BytesView) -> Unit
+
+pub let supported_roots : Array[String]
+
+pub fn unpack(Bytes) -> LoadedRollout raise
+
+// Errors
+
+// Types and methods
+pub(all) enum LoadedRollout {
+  Legacy(@socket-preflight.RolloutInput)
+  Staged(@socket-preflight.StageInput, Array[@socket-preflight.StagedCheckpoint], @socket-preflight.StageInput, Bool, Map[String, Array[String]])
+}
+
+// Type aliases
+pub type Probe = (String, String) -> FixedArray[String]
+
+// Traits

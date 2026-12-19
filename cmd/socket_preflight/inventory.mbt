@@ -44,7 +44,7 @@ fn inventory(root : String) -> InventoryReport {
   }
   let by_name : Map[String, Array[FragmentLocation]] = Map([])
   let issues = []
-  for index, roots in [supported_roots, other_roots] {
+  for index, roots in [@deployment.supported_roots, @deployment.other_roots] {
     for layer in roots {
       let listed = probe(snapshot, layer, "inventory")
       match listed[0] {

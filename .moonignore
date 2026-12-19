@@ -1,0 +1,7 @@
+_build/
+.mooncakes/
+dist/
+__pycache__/
+scripts/
+.github/
+*.py

@@ -14,7 +14,7 @@ import time
 from zipfile import ZipFile
 
 from extended_cases import reset_matrix
-from gate_bundle import extract_bundle, read_bounded, sha
+import hashlib
 from verify_debian_systemd import STAGES, STUB, verify_stage
 from verify_extended_systemd import probe_bind
 from verify_systemd import (ADMIN, REPETITIONS, RUNTIME, VENDOR, SandboxUnits,
@@ -119,7 +119,7 @@ def run_controlled(cli, root, label, files, endpoints, bindv6only, expected, loc
         supplemental = retained_listener_check(ns, names, ports) if retained else None
         return {"scenario": label, "scan": scan, "manager": manager, "verify_exit": verify.returncode,
                 "verify_stderr": verify.stderr, "list_sockets_before": listed.stdout,
-                "file_sha256": {path: sha(value.encode()) for path, value in files.items()},
+                "file_sha256": {path: hashlib.sha256(value.encode()).hexdigest() for path, value in files.items()},
                 "attempts": attempts, "retained_listener_check": supplemental,
                 "pass": verify.returncode == 0 and all(row["pass"] for row in attempts)}
     finally:
@@ -229,8 +229,11 @@ def verify_binding_reconfiguration(cli, work, selective):
 
 
 def verify_release(release, digest, out):
-    data = read_bounded(release)
-    if not re.fullmatch(r"[a-f0-9]{64}", digest) or sha(data) != digest:
+    with release.open("rb") as stream:
+        data = stream.read(33554433)
+    if len(data) > 33554432:
+        raise ValueError("Release too large")
+    if not re.fullmatch(r"[a-f0-9]{64}", digest) or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("Release archive SHA-256 mismatch")
     systemd = run("systemctl", "--version").stdout.splitlines()[0]
     os_release = platform.freedesktop_os_release()
@@ -259,7 +262,14 @@ def verify_release(release, digest, out):
             sample.write_bytes(package.read(f"samples/{sample.name}"))
             snapshot = work / case
             snapshot.mkdir()
-            extract_bundle(sample.read_bytes(), snapshot)
+            # Only extract the checked, bundled fixture after independent
+            # validation by the installed CLI. Never accept a caller ZIP here.
+            audit = work / f"{case}-receipt.json"
+            verdict = run("node", cli, "gate", "--bundle", sample, "--report", audit, check=False)
+            if verdict.returncode != int(case == "bad"):
+                raise ValueError("Fixture failed deployment gate verification")
+            with ZipFile(sample) as fixture:
+                fixture.extractall(snapshot)
             expected = int(case == "bad")
             scan = checked_scan(cli, snapshot / folder, {name: [v] for name, v in endpoints.items()}, "0",
                                 expected, {("cockpit.socket", 7), ("20-move-port.conf", 3)})

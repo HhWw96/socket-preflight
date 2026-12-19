@@ -1,0 +1,8 @@
+import {
+  "HhWw96/socket-preflight" @preflight,
+  "moonbitlang/core/json",
+  "moonbitlang/core/archive/zip",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options("allow-experimental-packages": ["moonbitlang/core/archive/zip"])

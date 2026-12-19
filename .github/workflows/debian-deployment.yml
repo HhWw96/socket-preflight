@@ -24,6 +24,9 @@ jobs:
   prepare:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.13.0'
       - name: Select the deployment ZIP from the checked release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -31,49 +34,27 @@ jobs:
           RELEASE_SHA256: ${{ inputs.release_sha256 }}
           SELECTED_CASE: ${{ inputs.case }}
         run: |
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import os
-          from pathlib import Path
-          import re
-          import subprocess
-          import zipfile
-
-          tag = os.environ["RELEASE_TAG"]
-          expected_hash = os.environ["RELEASE_SHA256"].lower()
-          case = os.environ["SELECTED_CASE"]
-          if (not re.fullmatch(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", tag) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash)
-                  or case not in {"bad", "fixed", "inconclusive", "bad-checksum", "substituted"}):
-              raise SystemExit("Invalid release tag, checksum or case")
-          stem = f"socket-preflight-{tag}"
-          destination = Path(os.environ["RUNNER_TEMP"])
-          subprocess.run(["gh", "release", "download", tag, "--repo", os.environ["GITHUB_REPOSITORY"],
-                          "--pattern", stem + ".zip", "--dir", destination], check=True)
-          archive = destination / (stem + ".zip")
-          if hashlib.sha256(archive.read_bytes()).hexdigest() != expected_hash:
-              raise SystemExit("Published release ZIP has a different SHA-256")
-          handoff = Path("handoff")
-          handoff.mkdir()
-          with zipfile.ZipFile(archive) as bundle:
-              for member, name in ((stem + ".cjs", "socket-preflight.cjs"),
-                                   ("gate_bundle.py", "gate_bundle.py"),
-                                   ("deployment_pipeline.py", "deployment_pipeline.py"),
-                                   (f"samples/debian-{'fixed' if case in {'fixed', 'bad-checksum', 'substituted'} else 'bad'}.zip", "deployment.zip")):
-                  (handoff / name).write_bytes(bundle.read(member))
-              if case == "substituted":
-                  (handoff / "substitute.zip").write_bytes(bundle.read("samples/debian-bad.zip"))
-          if case == "inconclusive":
-              deployment = handoff / "deployment.zip"
-              with zipfile.ZipFile(deployment) as source:
-                  files = {name: source.read(name) for name in source.namelist()}
-              plan = json.loads(files["plan.json"])
-              plan["environment"]["ipv6"] = "unknown"
-              files["plan.json"] = json.dumps(plan).encode()
-              with zipfile.ZipFile(deployment, "w", compression=zipfile.ZIP_DEFLATED) as output:
-                  for name, data in files.items():
-                      output.writestr(name, data)
-          PY
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RELEASE_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          stem=socket-preflight-$RELEASE_TAG
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$stem.zip"
+          echo "$RELEASE_SHA256  $stem.zip" | sha256sum --check
+          mkdir handoff
+          unzip -p "$stem.zip" "$stem.cjs" > handoff/socket-preflight.cjs
+          case "$SELECTED_CASE" in
+            fixed|substituted|bad-checksum) sample=fixed ;;
+            bad|inconclusive) sample=bad ;;
+            *) exit 3 ;;
+          esac
+          unzip -p "$stem.zip" "samples/debian-$sample.zip" > handoff/deployment.zip
+          if [[ "$SELECTED_CASE" == substituted ]]; then
+            unzip -p "$stem.zip" samples/debian-bad.zip > handoff/substitute.zip
+          elif [[ "$SELECTED_CASE" == inconclusive ]]; then
+            unzip -q handoff/deployment.zip -d example
+            jq '.environment.ipv6="unknown"' example/plan.json > changed.json
+            cp changed.json example/plan.json
+            node handoff/socket-preflight.cjs package --input example --output uncertain.zip
+            cp uncertain.zip handoff/deployment.zip
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: deployment-inputs
@@ -101,13 +82,16 @@ jobs:
         with:
           name: gate-receipt
           path: reports/
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.13.0'
       - name: Check identity of the approved ZIP and CLI
         env:
           SELECTED_CASE: ${{ inputs.case }}
         run: |
           bundle=incoming/deployment.zip
           if [ "$SELECTED_CASE" = substituted ]; then bundle=incoming/substitute.zip; fi
-          python3 incoming/deployment_pipeline.py release --bundle "$bundle" --cli incoming/socket-preflight.cjs --receipt reports/receipt.json --marker would-deploy.json
+          node incoming/socket-preflight.cjs release --bundle "$bundle" --receipt reports/receipt.json --marker would-deploy.json
       - uses: actions/upload-artifact@v6
         with:
           name: would-deploy

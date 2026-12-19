@@ -47,13 +47,13 @@ def verify(release):
             assert not archive.testzip()
             entry, = (name for name in archive.namelist() if name.endswith(".cjs"))
             assert Path(entry).name == entry
-            for name in (entry, "gate_bundle.py", "deployment_pipeline.py",
+            for name in (entry,
                          "samples/debian-bad.zip", "samples/debian-fixed.zip"):
                 target = root / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.read(name))
         cli = root / entry
-        command = [sys.executable, root / "deployment_pipeline.py"]
+        command = ["node", cli]
         runs = {}
         for case, code in (("bad", 1), ("fixed", 0)):
             bundle = root / "samples" / f"debian-{case}.zip"

@@ -1,23 +1,6 @@
 ///|
 fn load_deployment(file : String) -> Result[@preflight.DeploymentPlan, String] {
-  match read_rollout(file, Map([])) {
-    Err(error) => Err(error)
-    Ok(Staged(baseline, checkpoints, candidate, require_clear, rebind_units)) =>
-      Ok({ baseline, checkpoints, candidate, require_clear, rebind_units })
-    Ok(Legacy(input)) => {
-      let stage = fn(units : Array[@preflight.UnitInput]) -> @preflight.StageInput {
-        { units, environment: input.environment, rebind_all: false }
-      }
-      let checkpoints : Array[@preflight.StagedCheckpoint] = []
-      if input.transition is Some(units) {
-        checkpoints.push({ name: "transition", stage: stage(units) })
-      }
-      Ok({
-        baseline: stage(input.baseline), checkpoints, candidate: stage(input.candidate),
-        require_clear: false, rebind_units: Map([]),
-      })
-    }
-  }
+  read_rollout(file, Map([])).map(@deployment.plan)
 }
 
 ///|

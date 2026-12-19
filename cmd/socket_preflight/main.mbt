@@ -20,6 +20,13 @@ priv enum Snapshots {
 ///|
 let usage : String =
   #| SocketPreflight
+  #|   socket-preflight package (--plan PLAN | --input DIR) --output ZIP
+  #|   socket-preflight gate --bundle ZIP --report RECEIPT
+  #|   socket-preflight summary RECEIPT
+  #|   socket-preflight run --bundle ZIP --out DIR
+  #|   socket-preflight release --bundle ZIP --receipt RECEIPT --marker FILE
+  #|   socket-preflight repair-gate --original ZIP --proposed ZIP --unit NAME --out DIR
+  #|       [--strategy --allow-interruption LIST [--accept REVIEW_ID]]
   #|   socket-preflight repair --original PLAN --proposed PLAN --unit NAME [--strategy [--allow-interruption LIST]] --json
   #|   socket-preflight inventory --root <snapshot-dir> [--json]
   #|   socket-preflight scan --root <snapshot-dir> [--ipv6 enabled|disabled|unknown]
@@ -258,17 +265,9 @@ fn scan_snapshot(
 }
 
 ///|
-fn load_snapshot(
-  root : String,
-  units : Array[String],
-  budget~ : Budget = { remaining: 4 * 1024 * 1024, },
-) -> Result[Array[@preflight.UnitInput], String] {
-  let snapshot = open_probe(root)
-  let root_type = probe(snapshot, "", "kind")[0]
-  if root_type != "directory" {
-    return Err("Snapshot root must be a readable directory (\{root_type}).")
-  }
-  Ok(units.map(name => load_unit(snapshot, name, budget)))
+fn load_snapshot(root : String, units : Array[String]) -> Result[Array[@preflight.UnitInput], String] {
+  let handle = open_probe(root)
+  @deployment.snapshot((path, op) => probe(handle, path, op), units)
 }
 
 ///|
@@ -287,6 +286,13 @@ fn main {
   }
   if args == ["--version"] {
     println("SocketPreflight v\{@preflight.version}")
+    return
+  }
+  if ["package", "gate", "summary", "run", "release", "repair-gate"].contains(args[0]) {
+    let code = dispatch_gate(args[0], args[1:], argv[1]) catch {
+      e => { stderr(e.to_string()); 3 }
+    }
+    exit_status(code)
     return
   }
   if args[0] == "repair" {

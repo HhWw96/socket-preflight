@@ -32,7 +32,7 @@ def verify_summaries(script, receipts):
     results = {}
     for name, expected in expectations.items():
         receipt = receipts / f"{name}.json"
-        summary = subprocess.check_output([sys.executable, "-X", "utf8", script, receipt],
+        summary = subprocess.check_output(["node", script, "summary", receipt],
                                           encoding="utf-8", timeout=15)
         assert all(piece in summary for piece in expected), (name, summary)
         detail = json.loads(receipt.read_text(encoding="utf-8"))
@@ -44,7 +44,7 @@ def verify_summaries(script, receipts):
     first["setting"]["source"]["path"] = "vendor/<socket>.socket"
     markup = receipts / "markup-source.json"
     markup.write_text(json.dumps(detail), encoding="utf-8")
-    rendered = subprocess.check_output([sys.executable, "-X", "utf8", script, markup],
+    rendered = subprocess.check_output(["node", script, "summary", markup],
                                        encoding="utf-8", timeout=15)
     assert "vendor/&lt;socket&gt;.socket:7" in rendered and "<socket>" not in rendered
     return results
@@ -52,7 +52,7 @@ def verify_summaries(script, receipts):
 
 def verify_plan_packaging(pack, workspace, inputs, run, checks, version):
     def package(mode, source, output, expected=0):
-        proc = subprocess.run([sys.executable, pack, mode, source, "--output", output],
+        proc = subprocess.run(["node", pack, "package", mode, source, "--output", output],
                               capture_output=True, timeout=30)
         assert proc.returncode == expected, (proc.stdout, proc.stderr, output)
         if expected == 0:
@@ -184,20 +184,13 @@ def verify(release, inputs):
             assert Path(entry).name == entry
             cli = tool / entry
             cli.write_bytes(archive.read(entry))
-            gate = tool / "gate_bundle.py"
-            gate.write_bytes(archive.read(gate.name))
-            pack = tool / "package_deployment.py"
-            if pack.name in archive.namelist():
-                pack.write_bytes(archive.read(pack.name))
-            summary = tool / "summarize_receipt.py"
-            if package_version(entry) >= (0, 0, 26):
-                summary.write_bytes(archive.read(summary.name))
+            gate = pack = summary = cli
         cli_hash = sha(cli)
 
         def run(name, bundle, expected):
             digest = sha(bundle)
             report = root / f"{name}.json"
-            result = subprocess.run([sys.executable, gate, "--bundle", bundle,
+            result = subprocess.run(["node", gate, "gate", "--bundle", bundle,
                                      "--cli", cli, "--report", report], capture_output=True, timeout=40)
             assert result.returncode == expected, (name, result.stderr, result.returncode)
             detail = json.loads(report.read_text())
@@ -222,7 +215,7 @@ def verify(release, inputs):
 
         if pack.is_file():
             def package(source, output, expected):
-                result = subprocess.run([sys.executable, pack, "--input", source,
+                result = subprocess.run(["node", pack, "package", "--input", source,
                                          "--output", output], capture_output=True, timeout=30)
                 assert result.returncode == expected, (result.stdout, result.stderr)
                 return result
@@ -320,25 +313,16 @@ def verify(release, inputs):
             variant("case-mismatched-stage-root", updated_plan={
                 **plan, "candidate": {**plan["candidate"], "root": plan["candidate"]["root"].upper()},
             })
-            from runpy import run_path
-            materialized = run_path(str(gate))["verify_materialized_paths"]
-            image = root / "materialized-test"
-            image.mkdir()
-            (image / "Snapshot").write_bytes(b"fixture")
-            materialized(image, {"snapshot": ("Snapshot", False)})
-            try:
-                materialized(image, {"snapshot": ("snapshot", False)})
-            except ValueError:
-                checks["materialized-literal-paths"] = {"pass": True}
-            else:
-                raise AssertionError("A materialized spelling mismatch was accepted")
+            # The new loader uses a virtual tree. Reject a mismatched
+            # literal name even when the host would resolve the alias.
+            variant("materialized-literal-paths", [("before/Snapshot", b"fixture"), ("before/snapshot", b"other")])
         if package_version(entry) >= (0, 1, 5):
             for label, artifact, executable in (
                 ("gate-bundle-root-spelling", bad.with_name(bad.name.upper()), cli),
                 ("gate-cli-root-spelling", bad, cli.with_name(cli.name.upper())),
             ):
                 receipt = root / f"{label}.json"
-                process = subprocess.run([sys.executable, gate, "--bundle", artifact, "--cli", executable,
+                process = subprocess.run(["node", gate, "gate", "--bundle", artifact, "--cli", executable,
                                           "--report", receipt], capture_output=True, timeout=40)
                 detail = json.loads(receipt.read_bytes())
                 assert process.returncode == detail["exit_code"] == 3 and detail["rollout"] is None
@@ -360,7 +344,7 @@ def verify(release, inputs):
                     "candidate": {"root": "after", "units": list(case.units)}, "checkpoints": [],
                 }), encoding="utf-8")
                 artifact = root / f"literal-{case.name}.zip"
-                subprocess.run([sys.executable, pack, "--plan", plan_file, "--output", artifact],
+                subprocess.run(["node", pack, "package", "--plan", plan_file, "--output", artifact],
                                capture_output=True, timeout=30, check=True)
                 receipt = run(f"literal-deployment-{case.name}", artifact, int(case.outcome == "conflict"))
                 candidate = receipt["rollout"]["candidate"]["candidate"]
@@ -391,7 +375,7 @@ def verify(release, inputs):
             broken.write_bytes(content)
             run("broken_member", broken, 3)
         missing = root / "missing" / "report.json"
-        process = subprocess.run([sys.executable, gate, "--bundle", fixed, "--cli", cli,
+        process = subprocess.run(["node", gate, "gate", "--bundle", fixed, "--cli", cli,
                                   "--report", missing], capture_output=True, timeout=40)
         assert process.returncode == 3 and not missing.exists()
         checks["unwritable_receipt"] = {"exit_code": 3, "stderr": process.stderr.decode("utf-8", "replace").strip()}
@@ -401,10 +385,11 @@ def verify(release, inputs):
             if package_version(entry) >= (0, 1, 11):
                 assert "Active pairs: 1 total, 1 new, 0 existing, 0 uncertain" in proof["summaries"]["bad"]
                 assert "Active pairs: 0 total" in proof["summaries"]["fixed"]
-                from runpy import run_path
                 capped = json.loads((root / "bad.json").read_bytes())
                 capped["rollout"]["candidate"]["baseline"]["conflicts_omitted"] = 20
-                assert "Baseline: 20 pairs omitted" in run_path(str(summary))["render"](capped)
+                cap = root / "capped.json"
+                cap.write_text(json.dumps(capped), encoding="utf-8")
+                assert "Baseline: 20 pairs omitted" in subprocess.check_output(["node", summary, "summary", cap], encoding="utf-8")
                 checks["receipt-conflict-totals-and-baseline-cap"] = {"pass": True}
     return proof
 

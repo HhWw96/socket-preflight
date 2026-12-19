@@ -66,13 +66,13 @@ def exercise(root, cli):
     run("duplicate-recreation", 3, dict(template, candidate=dict(candidate, rebind_units=["next.socket"] * 2)))
 
     def script(tool, *params, code=0):
-        p = subprocess.run([sys.executable, root / tool, *params], cwd=root,
+        p = subprocess.run(["node", params[params.index("--cli") + 1] if "--cli" in params else cli, tool, *params], cwd=root,
                            capture_output=True, timeout=75)
         assert p.returncode == code, (tool, params, p.returncode, p.stdout[:500], p.stderr[:500])
 
     def package(plan, name):
         path = root / name
-        script("package_deployment.py", "--plan", plan, "--output", path)
+        script("package", "--plan", plan, "--output", path)
         return path
 
     source = package(bad, "original.zip")
@@ -80,7 +80,7 @@ def exercise(root, cli):
 
     def gate(name, proposal, expected, *extra, original=source):
         folder = root / name
-        script("repair_gate.py", "--original", original, "--proposed", proposal,
+        script("repair-gate", "--original", original, "--proposed", proposal,
                "--unit", "next.socket", "--cli", cli, "--out", folder, *extra, code=expected)
         assert (folder / "would-deploy.json").exists() == (expected == 0), name
         checks[name] = expected
@@ -97,7 +97,7 @@ def exercise(root, cli):
                    gate("no-recreation", package(sample / "missing-recreation.json", "pending.zip"), 2),
                    gate("no-proof", target, 2, original=target)):
         assert not (folder / "receipt.json").exists()
-    script("deployment_pipeline.py", "release", "--bundle", target, "--cli", cli,
+    script("release", "--bundle", target, "--cli", cli,
            "--receipt", passed / "comparison.json", "--marker", root / "wrong.json", code=3)
     assert not (root / "wrong.json").exists()
     checks["comparison-is-not-a-receipt"] = 3
@@ -132,12 +132,12 @@ def exercise(root, cli):
     copy = sample / "same-plan.json"
     copy.write_bytes(pause.read_bytes() + b"\n")
     other = package(copy, "also-clear.zip")
-    script("gate_bundle.py", "--bundle", other, "--cli", cli, "--report", root / "also-clear.json")
+    script("gate", "--bundle", other, "--cli", cli, "--report", root / "also-clear.json")
     swapped = gate("changed-clear-zip", other, 3, *confirm)
     assert not (swapped / "receipt.json").exists()
     altered = root / "changed.cjs"
     altered.write_bytes(cli.read_bytes() + b"\n")
-    script("repair_gate.py", "--original", source, "--proposed", choice, "--unit", "next.socket",
+    script("repair-gate", "--original", source, "--proposed", choice, "--unit", "next.socket",
            "--cli", altered, "--out", root / "changed-tool", *confirm, code=3)
     assert not (root / "changed-tool" / "receipt.json").exists()
     checks["changed-tool"] = 3

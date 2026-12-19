@@ -38,6 +38,8 @@ jobs:
         run: |
           [[ "$EXPECTED" =~ ^[A-Fa-f0-9]{64}$ ]]
           python3 scripts/verify_repair.py "socket-preflight-$TAG.zip" --sha256 "$EXPECTED" --report checks.json --observations observations
+      - name: Confirm the CLI records every exercised handoff
+        run: test "$(find observations -name outcome.json | wc -l)" -eq 5
       - uses: actions/upload-artifact@v6
         with:
           name: repair-handoffs
