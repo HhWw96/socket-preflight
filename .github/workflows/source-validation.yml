@@ -28,9 +28,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.13.0'
-      - uses: actions/setup-python@v7.0.0
-        with:
-          python-version: '3.12'
       - uses: hustcer/setup-moonbit@31d563abde3bedd3ea78c9c53d4c02fa76e71178 # v1.27, supports 7-Zip on Windows
         with:
           version: ${{ env.MOONBIT_VERSION }}
@@ -44,7 +41,7 @@ jobs:
             printf 'Expected moonc v%s, found %s\n' "$MOONBIT_VERSION" "$actual" >&2
             exit 1
           fi
-      - run: python -X utf8 scripts/verify_source.py
+      - run: moon run --target js --frozen cmd/verify -- source
       - name: Run the distributed CLI without Python
         shell: bash
         run: |
@@ -65,14 +62,18 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/setup-node@v6
         with:
-          python-version: '3.12'
+          node-version: '24.13.0'
+      - uses: hustcer/setup-moonbit@31d563abde3bedd3ea78c9c53d4c02fa76e71178 # v1.27, supports 7-Zip on Windows
+        with:
+          version: ${{ env.MOONBIT_VERSION }}
+          core-version: ${{ env.MOONBIT_VERSION }}
       - uses: actions/download-artifact@v8
         with:
           pattern: source-verification-*
           path: case-reports
-      - run: python scripts/compare_case_reports.py case-reports/*/case-paths.json --report case-parity.json
+      - run: moon run --target js --frozen cmd/verify -- parity case-reports/*/case-paths.json case-parity.json
       - uses: actions/upload-artifact@v6
         with:
           name: literal-path-parity

@@ -1,7 +1,9 @@
 ///|
 /// The platform boundary. Test decisions and fixture handling live in MoonBit.
 extern "js" fn invoke(
-  exe : String, argv : FixedArray[String], cwd : String,
+  exe : String,
+  argv : FixedArray[String],
+  cwd : String,
 ) -> FixedArray[String] =
   #| (exe,args,cwd)=>{
   #|  const r=process.getBuiltinModule('child_process').spawnSync(
@@ -39,7 +41,11 @@ extern "js" fn write_bytes(path : String, bytes : Bytes) -> Unit =
   #| }
 
 ///|
-extern "js" fn link_to(path : String, target : String, directory : Bool) -> Bool =
+extern "js" fn link_to(
+  path : String,
+  target : String,
+  directory : Bool,
+) -> Bool =
   #| (path,target,dir)=>{
   #|  const fs=process.getBuiltinModule("fs");
   #|  try{fs.mkdirSync(process.getBuiltinModule("path").dirname(path),{recursive:true});
@@ -89,7 +95,9 @@ fn write_json(path : String, value : Json) -> Unit {
 
 ///|
 fn obj(value : Json) -> Map[String, Json] raise {
-  guard value is Object(m) else { fail("Expected object, found " + value.stringify()) }
+  guard value is Object(m) else {
+    fail("Expected object, found " + value.stringify())
+  }
   m
 }
 
@@ -118,7 +126,9 @@ fn key(value : Json, name : String) -> String raise {
 
 ///|
 fn expect(ok : Bool, message : String) -> Unit raise {
-  if !ok { fail(message) }
+  if !ok {
+    fail(message)
+  }
 }
 
 ///|
@@ -136,7 +146,10 @@ fn extract(data : Bytes, root : String) -> Release raise {
   let archive = @zip.read_all(data[:])
   for entry in archive.entries() {
     let name = entry.name()
-    expect(@deployment.safe_path(name) && !seen.contains(name.to_lower()), "Unexpected or duplicate entry: " + name)
+    expect(
+      @deployment.safe_path(name) && !seen.contains(name.to_lower()),
+      "Unexpected or duplicate entry: " + name,
+    )
     seen[name.to_lower()] = true
     write_bytes(root + "/" + name, entry.data().to_owned())
   }
@@ -144,6 +157,9 @@ fn extract(data : Bytes, root : String) -> Release raise {
   expect(exists(cli), "Missing " + filename)
   let result = invoke("node", [cli, "--version"], root)
   let version = "SocketPreflight v" + @preflight.version
-  expect(result[0] == "0" && result[1].trim() == version[:], "CLI version mismatch")
-  {root, entry:cli, digest:hash(data), version}
+  expect(
+    result[0] == "0" && result[1].trim() == version[:],
+    "CLI version mismatch",
+  )
+  { root, entry: cli, digest: hash(data), version, }
 }

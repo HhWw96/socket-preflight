@@ -5,4 +5,6 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
-options("allow-experimental-packages": ["moonbitlang/core/archive/zip"])
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/archive/zip" ],
+)

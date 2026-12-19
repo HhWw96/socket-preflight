@@ -1,15 +1,13 @@
 ///|
 pub let supported_roots : Array[String] = [
-  "etc/systemd/system", "run/systemd/system", "usr/local/lib/systemd/system",
-  "usr/lib/systemd/system",
+  "etc/systemd/system", "run/systemd/system", "usr/local/lib/systemd/system", "usr/lib/systemd/system",
 ]
 
 ///|
 pub let other_roots : Array[String] = [
   "etc/systemd/system.control", "run/systemd/system.control", "run/systemd/transient",
   "run/systemd/generator.early", "etc/systemd/system.attached", "run/systemd/system.attached",
-  "run/systemd/generator", "lib/systemd/system",
-  "run/systemd/generator.late",
+  "run/systemd/generator", "lib/systemd/system", "run/systemd/generator.late",
 ]
 
 ///|
@@ -170,11 +168,17 @@ fn load_unit(
 }
 
 ///|
-pub fn snapshot(reader : Probe, units : Array[String]) -> Result[Array[@preflight.UnitInput], String] {
+pub fn snapshot(
+  reader : Probe,
+  units : Array[String],
+) -> Result[Array[@preflight.UnitInput], String] {
   let kind = reader("", "kind")[0]
   if kind != "directory" {
     return Err("Snapshot root must be a readable directory (\{kind}).")
   }
-  let budget : Budget = { remaining: 4 * 1024 * 1024, resolve: (_, _) => Ok(reader) }
+  let budget : Budget = {
+    remaining: 4 * 1024 * 1024,
+    resolve: (_, _) => Ok(reader),
+  }
   Ok(units.map(name => load_unit(reader, name, budget)))
 }

@@ -2,7 +2,7 @@
 """Compare a checked release to a real systemd manager in a disposable lab."""
 
 import argparse
-from release_version import package_version
+from extended_cases import package_version
 from datetime import datetime, timezone
 from io import BytesIO
 import json

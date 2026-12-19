@@ -3,7 +3,7 @@ fn load_plan_stage(
   label : String,
   json : Json?,
   budget : Budget,
-  expected_fields~ : Int = 2,
+  expected_fields~ : Int32 = 2,
 ) -> Result[Array[@preflight.UnitInput], String] {
   guard json is Some(Object(fields)) &&
     fields.length() == expected_fields &&
@@ -36,7 +36,13 @@ fn load_plan_stage(
 ///|
 pub(all) enum LoadedRollout {
   Legacy(@preflight.RolloutInput)
-  Staged(@preflight.StageInput, Array[@preflight.StagedCheckpoint], @preflight.StageInput, Bool, Map[String, Array[String]])
+  Staged(
+    @preflight.StageInput,
+    Array[@preflight.StagedCheckpoint],
+    @preflight.StageInput,
+    Bool,
+    Map[String, Array[String]],
+  )
 }
 
 ///|
@@ -61,28 +67,41 @@ fn load_staged_plan(
   rebind_units : Map[String, Array[String]],
   named~ : Bool = false,
 ) -> Result[@preflight.StageInput, String] {
-  guard json is Some(Object(fields)) else { return Err("\{label} must be an object.") }
+  guard json is Some(Object(fields)) else {
+    return Err("\{label} must be an object.")
+  }
   let mut expected_fields = if named { 3 } else { 2 }
   let environment = match fields.get("environment") {
     None => fallback
     value => {
       expected_fields += 1
       guard plan_environment(value) is Some(environment) else {
-        return Err("\{label} environment needs valid ipv6 and bindv6only values.")
+        return Err(
+          "\{label} environment needs valid ipv6 and bindv6only values.",
+        )
       }
       environment
     }
   }
   let rebind_all = match fields.get("rebind_all") {
     None => false
-    Some(True) => { expected_fields += 1; true }
-    Some(False) => { expected_fields += 1; false }
+    Some(True) => {
+      expected_fields += 1
+      true
+    }
+    Some(False) => {
+      expected_fields += 1
+      false
+    }
     _ => return Err("\{label} rebind_all must be a boolean.")
   }
   if fields.get("rebind_units") is Some(value) {
-    guard label != "baseline" && value is Array(values) &&
+    guard label != "baseline" &&
+      value is Array(values) &&
       values.length() <= @preflight.max_units else {
-      return Err("\{label}: rebind_units requires a list of .socket names at a checkpoint or candidate.")
+      return Err(
+        "\{label}: rebind_units requires a list of .socket names at a checkpoint or candidate.",
+      )
     }
     let units = []
     for value in values {
@@ -101,12 +120,14 @@ fn load_staged_plan(
 }
 
 ///|
-fn plan_json_within_depth(value : Json, remaining : Int) -> Bool {
+fn plan_json_within_depth(value : Json, remaining : Int32) -> Bool {
   match value {
     Object(fields) =>
-      remaining > 0 && fields.values().all(item => plan_json_within_depth(item, remaining - 1))
+      remaining > 0 &&
+      fields.values().all(item => plan_json_within_depth(item, remaining - 1))
     Array(items) =>
-      remaining > 0 && items.iter().all(item => plan_json_within_depth(item, remaining - 1))
+      remaining > 0 &&
+      items.iter().all(item => plan_json_within_depth(item, remaining - 1))
     _ => true
   }
 }
@@ -123,7 +144,9 @@ pub fn decode_plan(
     return Err("The rollout plan must be a UTF-8 JSON object with unique keys.")
   }
   if !plan_json_within_depth(document, 12) {
-    return Err("The rollout plan must contain at most 12 nested objects or arrays.")
+    return Err(
+      "The rollout plan must contain at most 12 nested objects or arrays.",
+    )
   }
   let transition = fields.get("transition")
   let legacy_fields = if transition is Some(_) { 5 } else { 4 }
@@ -131,9 +154,7 @@ pub fn decode_plan(
   let named_fields = if policy is Some(_) { 6 } else { 5 }
   guard fields.get("schema_version") is Some(Number(schema, ..)) &&
     plan_environment(fields.get("environment")) is Some(environment) else {
-    return Err(
-      "Supply schema_version, environment, baseline and candidate.",
-    )
+    return Err("Supply schema_version, environment, baseline and candidate.")
   }
   let checkpoints = match (schema, fields.get("checkpoints")) {
     (1.0, None) if fields.length() == legacy_fields && policy is None => None
@@ -154,11 +175,25 @@ pub fn decode_plan(
   let budget : Budget = { remaining: limit, resolve, }
   if checkpoints is Some(checkpoints) {
     let rebind_units : Map[String, Array[String]] = Map([])
-    let baseline = match load_staged_plan("baseline", fields.get("baseline"), environment, budget, rebind_units) {
+    let baseline = match
+      load_staged_plan(
+        "baseline",
+        fields.get("baseline"),
+        environment,
+        budget,
+        rebind_units,
+      ) {
       Ok(stage) => stage
       Err(message) => return Err(message)
     }
-    let candidate = match load_staged_plan("candidate", fields.get("candidate"), environment, budget, rebind_units) {
+    let candidate = match
+      load_staged_plan(
+        "candidate",
+        fields.get("candidate"),
+        environment,
+        budget,
+        rebind_units,
+      ) {
       Ok(stage) => stage
       Err(message) => return Err(message)
     }
@@ -172,7 +207,15 @@ pub fn decode_plan(
         return Err("Use distinct literal checkpoint names.")
       }
       names[name] = true
-      match load_staged_plan(name, Some(stage), environment, budget, rebind_units, named=true) {
+      match
+        load_staged_plan(
+          name,
+          Some(stage),
+          environment,
+          budget,
+          rebind_units,
+          named=true,
+        ) {
         Ok(stage) => stages.push({ name, stage, })
         Err(message) => return Err(message)
       }
@@ -202,23 +245,27 @@ pub fn decode_plan(
   Ok(Legacy({ baseline, candidate, transition, environment, }))
 }
 
-
 ///|
 pub fn plan(input : LoadedRollout) -> @preflight.DeploymentPlan {
   match input {
     Staged(baseline, checkpoints, candidate, require_clear, rebind_units) =>
-      { baseline, checkpoints, candidate, require_clear, rebind_units }
+      { baseline, checkpoints, candidate, require_clear, rebind_units, }
     Legacy(input) => {
-      let stage = fn(units : Array[@preflight.UnitInput]) -> @preflight.StageInput {
-        { units, environment: input.environment, rebind_all: false }
+      let stage = fn(
+        units : Array[@preflight.UnitInput],
+      ) -> @preflight.StageInput {
+        { units, environment: input.environment, rebind_all: false, }
       }
       let checkpoints : Array[@preflight.StagedCheckpoint] = []
       if input.transition is Some(units) {
-        checkpoints.push({ name: "transition", stage: stage(units) })
+        checkpoints.push({ name: "transition", stage: stage(units), })
       }
       {
-        baseline: stage(input.baseline), checkpoints, candidate: stage(input.candidate),
-        require_clear: false, rebind_units: Map([]),
+        baseline: stage(input.baseline),
+        checkpoints,
+        candidate: stage(input.candidate),
+        require_clear: false,
+        rebind_units: Map([]),
       }
     }
   }

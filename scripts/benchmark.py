@@ -4,7 +4,7 @@
 import argparse
 import hashlib
 import json
-from release_version import stable_version
+from extended_cases import stable_version
 from pathlib import Path
 import platform
 import shutil

@@ -5,13 +5,23 @@ import zipfile
 import hashlib
 import json
 import os
-from build import ROOT, moon_command
-from release_version import stable_version
+import shutil
+from extended_cases import stable_version
 from pathlib import Path
 import platform
 import statistics
 import subprocess
 import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def moon_command(override):
+    tool = override or shutil.which("moon")
+    if not tool:
+        raise ValueError("Pass --moon or put MoonBit on PATH")
+    return Path(tool).resolve(strict=True)
+
 
 PROGRAM = r'''
 ///|
