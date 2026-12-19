@@ -58,5 +58,20 @@ fn main {
     abort("Late confirmation must not erase the switch gap")
   }
   println("timeline: switch needs recreation before candidate")
+  let temp = selected_socket("next.socket", "[Socket]\nListenStream=127.0.0.1:45392\n")
+  let original : @preflight.DeploymentPlan = {
+    baseline,
+    checkpoints: [{ name: "transition", stage: { ..baseline, units: [legacy, next] } }],
+    candidate: { ..baseline, units: [next] }, require_clear: false, rebind_units: Map([]),
+  }
+  let proposed = { ..original,
+    checkpoints: [{ name: "transition", stage: { ..baseline, units: [legacy, temp] } }],
+    rebind_units: Map([("candidate", ["next.socket"])]),
+  }
+  let proof = @preflight.compare_repairs(original, proposed, "next.socket")
+  guard proof.status == "verified" && proof.stages[0].resolved.length() == 1 else {
+    abort("Expected the original overlap to be resolved")
+  }
+  println("repair: one conflict resolved with final port preserved")
   println("candidate: selective recreation verified")
 }

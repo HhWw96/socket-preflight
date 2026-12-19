@@ -20,6 +20,7 @@ priv enum Snapshots {
 ///|
 let usage : String =
   #| SocketPreflight
+  #|   socket-preflight repair --original PLAN --proposed PLAN --unit NAME --json
   #|   socket-preflight inventory --root <snapshot-dir> [--json]
   #|   socket-preflight scan --root <snapshot-dir> [--ipv6 enabled|disabled|unknown]
   #|       [--bindv6only 0|1|unknown] [--json|--sarif] <first.socket> [...]
@@ -286,6 +287,10 @@ fn main {
   }
   if args == ["--version"] {
     println("SocketPreflight v\{@preflight.version}")
+    return
+  }
+  if args[0] == "repair" {
+    run_repair(args[1:])
     return
   }
   if args[0] == "rollout" {

@@ -1,5 +1,10 @@
 # 更新记录
 
+## v0.2.2
+
+- 新增 MoonBit 函数 compare_repairs 和 repair 命令。仅允许指定单元在共存期改变端口，保留单元集合、监听地址、环境、顺序和最终目标。报告区分已解决、残留、新增和无法确认的配对。
+- 解压发行包运行 node socket-preflight-v0.2.2.cjs repair --original examples/rollout/bad.json --proposed examples/rollout/repair.json --unit next.socket --json。退出 0 表示静态修复通过，1 表示仍有阻断冲突，2 表示条件改变或证据不足，3 表示输入无效。
+
 ## v0.2.1
 
 - 新增 MoonBit 接口 trace_rebinds。按阶段列出绑定变化、原始配置位置、最早待确认的阶段和本阶段声明。某一步漏掉重建时，后续声明只对后续阶段生效。

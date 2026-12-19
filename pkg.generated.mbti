@@ -20,6 +20,8 @@ pub fn analyze_strict_checkpoint_rollout(CheckpointRolloutInput) -> CheckpointRo
 
 pub fn command_error(String) -> Report
 
+pub fn compare_repairs(DeploymentPlan, DeploymentPlan, String) -> RepairReport
+
 pub fn compare_reports(Report, Report) -> Comparison
 
 pub fn compare_target_reports(Report, Report) -> Comparison
@@ -219,6 +221,31 @@ pub(all) struct RebindStep {
   pending : Array[PendingRebind]
 }
 pub fn RebindStep::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct RepairReport {
+  version : String
+  mode : String
+  status : String
+  exit_code : Int32
+  complete : Bool
+  differences : Array[String]
+  stages : Array[RepairStage]
+  timeline : Array[RebindStep]
+  original_exit : Int32
+  proposed_exit : Int32
+}
+pub fn RepairReport::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct RepairStage {
+  stage : String
+  resolved : Array[Conflict]
+  introduced : Array[Conflict]
+  retained : Array[Conflict]
+  uncertain : Array[Conflict]
+}
+pub fn RepairStage::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub(all) struct Report {

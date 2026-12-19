@@ -39,6 +39,7 @@ def main():
             "transition: legacy.socket and next.socket overlap on TCP 45391",
             "preview: legacy.socket both -> ipv6-only",
             "timeline: switch needs recreation before candidate",
+            "repair: one conflict resolved with final port preserved",
             "candidate: selective recreation verified",
         ], output
         print(output)
