@@ -45,6 +45,42 @@ def exercise(root, cli):
     run("no-source-conflict", 2, template, original=fix)
     run("still-conflicting", 1, json.loads(bad.read_bytes()))
     run("invalid-plan", 3, dict(template, invalid_field=True))
+    def script(tool, *params, code=0):
+        p = subprocess.run([sys.executable, root / tool, *params], cwd=root,
+                           capture_output=True, timeout=75)
+        assert p.returncode == code, (tool, params, p.returncode, p.stdout[:500], p.stderr[:500])
+
+    def package(plan, name):
+        path = root / name
+        script("package_deployment.py", "--plan", plan, "--output", path)
+        return path
+
+    source = package(bad, "original.zip")
+    target = package(fix, "repair.zip")
+
+    def gate(name, proposal, expected, *extra, original=source):
+        folder = root / name
+        script("repair_gate.py", "--original", original, "--proposed", proposal,
+               "--unit", "next.socket", "--cli", cli, "--out", folder, *extra, code=expected)
+        assert (folder / "would-deploy.json").exists() == (expected == 0), name
+        checks[name] = expected
+        return folder
+
+    passed = gate("automatic-recheck", target, 0)
+    proof = json.loads((passed / "comparison.json").read_bytes())
+    receipt = json.loads((passed / "receipt.json").read_bytes())
+    marker = json.loads((passed / "would-deploy.json").read_bytes())
+    assert proof["analysis"]["status"] == "verified"
+    assert proof["proposed_sha256"] == receipt["bundle_sha256"] == marker["bundle_sha256"]
+    assert proof["tool_sha256"] == receipt["cli_sha256"] == marker["cli_sha256"]
+    for folder in (gate("same-conflict", source, 1),
+                   gate("no-recreation", package(sample / "missing-recreation.json", "pending.zip"), 2),
+                   gate("no-proof", target, 2, original=target)):
+        assert not (folder / "receipt.json").exists()
+    script("deployment_pipeline.py", "release", "--bundle", target, "--cli", cli,
+           "--receipt", passed / "comparison.json", "--marker", root / "wrong.json", code=3)
+    assert not (root / "wrong.json").exists()
+    checks["comparison-is-not-a-receipt"] = 3
     return checks
 
 

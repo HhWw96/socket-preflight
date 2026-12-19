@@ -91,6 +91,7 @@ def main():
     payload = [(entry.name, entry)]
     payload.extend((name, ROOT / name) for name in (*DOCUMENTS, "DEMO.md"))
     payload.append(("gate_bundle.py", ROOT / "scripts/gate_bundle.py"))
+    payload.append(("repair_gate.py", ROOT / "scripts/repair_gate.py"))
     payload.append(("package_deployment.py", ROOT / "scripts/package_deployment.py"))
     payload.append(("deployment_pipeline.py", ROOT / "scripts/deployment_pipeline.py"))
     payload.append(("summarize_receipt.py", ROOT / "scripts/summarize_receipt.py"))
