@@ -9,7 +9,8 @@ import platform
 import tempfile
 
 from extended_cases import case_path_cases
-from verify_case_paths import verify
+from extended_cases import put
+from zipfile import ZipFile
 from verify_extended_systemd import verify_case
 from verify_systemd import require_disposable_vm, run
 
@@ -28,7 +29,24 @@ def main():
         raise ValueError("Release archive digest does not match the requested edition")
 
     with tempfile.TemporaryDirectory(prefix="socket-case-oracle-") as temporary:
-        cli = verify(archive, Path(temporary).resolve(strict=True))
+        root = Path(temporary).resolve(strict=True)
+        with ZipFile(archive) as bundle:
+            entry, = [name for name in bundle.namelist() if name.endswith(".cjs")]
+            executable = root / "runner.cjs"
+            executable.write_bytes(bundle.read(entry))
+        cli = {"checks": {}}
+        for case in case_path_cases():
+            tree = root / case.name
+            for name, data in case.files.items():
+                put(tree, name, data)
+            process = run("node", executable, "scan", "--root", tree, "--ipv6",
+                          "enabled", "--json", *case.units, check=False)
+            report = json.loads(process.stdout)
+            assert process.returncode == report["exit_code"] == int(case.outcome == "conflict")
+            cli["checks"][case.name] = {"units": {
+                u["name"]: {"drop_ins": u["plan"]["drop_ins"],
+                            "listeners": [x["endpoint"] for x in u["comparable_listeners"]]}
+                for u in report["units"]}}
     passed = True
     trials = 0
     with args.report.open("x", encoding="utf-8") as out:

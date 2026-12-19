@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from extended_cases import ADMIN, RUNTIME, VENDOR, listener
-from verify_cli import put
+from extended_cases import put
 
 
 PROJECT = Path(__file__).resolve().parents[1]

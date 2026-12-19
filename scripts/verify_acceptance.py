@@ -90,12 +90,13 @@ def verify(archive, expected, reports):
             ("verify_release", "release", []),
             ("verify_bundle_gate", "bundle-gate", ["--inputs", ROOT / "verification/debian"]),
             ("verify_deployment_pipeline", "pipeline", []),
-            ("verify_case_paths", "case-paths", []),
             ("verify_repair", "repair-checks", ["--sha256", digest,
                                                 "--observations", reports / "observations"]),
         ):
             subprocess.run([sys.executable, "-X", "utf8", ROOT / "scripts" / (script + ".py"),
                             target, *flags, "--report", reports / (name + ".json")], cwd=ROOT, check=True)
+        subprocess.run(["node", ROOT / "_build/js/release/build/cmd/verify/verify.js",
+                        "paths", target, reports / "case-paths.json"], cwd=ROOT, check=True)
         result = summarize(reports, digest, version, cli_digest)
         summary = reports / "acceptance.json"
         summary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

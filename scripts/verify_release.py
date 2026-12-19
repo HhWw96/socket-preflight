@@ -26,10 +26,9 @@ def main():
     archive = args.archive.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="socket-release-") as temporary:
         root = Path(temporary).resolve(strict=True)
-        cli = run_suite("verify_cli.py", archive, root / "cli.json",
-                        "--systemd-report", EVIDENCE / "v0.0.1-systemd-linux.jsonl",
-                        "--extended-systemd-report", EVIDENCE / "v0.0.2-systemd-linux.jsonl",
-                        "--extended-systemd-report", EVIDENCE / "v0.0.3-systemd-linux.jsonl")
+        tool = EVIDENCE.parent / "_build/js/release/build/cmd/verify/verify.js"
+        subprocess.run(["node", tool, "cli", archive, root / "cli.json"], check=True)
+        cli = json.loads((root / "cli.json").read_bytes())
         rollout = run_suite("verify_rollout.py", archive, root / "rollout.json",
                             "--systemd-report", EVIDENCE / "v0.0.8-rollout-systemd.jsonl")
         assert cli["archive_sha256"] == rollout["archive_sha256"]
