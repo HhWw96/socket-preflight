@@ -81,6 +81,19 @@ def exercise(root, cli):
            "--receipt", passed / "comparison.json", "--marker", root / "wrong.json", code=3)
     assert not (root / "wrong.json").exists()
     checks["comparison-is-not-a-receipt"] = 3
+    pause = sample / "pause.json"
+    for label, extras, status in [
+        ("no-allowance", [], "unverified"),
+        ("partial-allowance", ["--allow-interruption", "next.socket"], "unverified"),
+        ("review", ["--allow-interruption", "legacy.socket,next.socket"], "review_required"),
+    ]:
+        result = subprocess.run(["node", cli, "repair", "--original", bad, "--proposed", pause,
+                                 "--unit", "next.socket", "--strategy", *extras, "--json"],
+                                cwd=root, timeout=30, capture_output=True)
+        report = json.loads(result.stdout)
+        assert report["status"] == status and result.returncode == 2, report
+        assert report["affected"] == ["legacy.socket", "next.socket"]
+        checks[label] = status
     return checks
 
 

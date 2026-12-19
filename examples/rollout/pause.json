@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "environment": {
+    "ipv6": "enabled",
+    "bindv6only": "unknown"
+  },
+  "baseline": {
+    "root": "before",
+    "units": [
+      "legacy.socket"
+    ]
+  },
+  "candidate": {
+    "root": "after",
+    "units": [
+      "next.socket"
+    ]
+  },
+  "checkpoints": [
+    {
+      "name": "pause",
+      "root": "before",
+      "units": []
+    }
+  ]
+}

@@ -20,7 +20,7 @@ priv enum Snapshots {
 ///|
 let usage : String =
   #| SocketPreflight
-  #|   socket-preflight repair --original PLAN --proposed PLAN --unit NAME --json
+  #|   socket-preflight repair --original PLAN --proposed PLAN --unit NAME [--strategy [--allow-interruption LIST]] --json
   #|   socket-preflight inventory --root <snapshot-dir> [--json]
   #|   socket-preflight scan --root <snapshot-dir> [--ipv6 enabled|disabled|unknown]
   #|       [--bindv6only 0|1|unknown] [--json|--sarif] <first.socket> [...]

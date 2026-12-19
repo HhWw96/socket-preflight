@@ -40,6 +40,7 @@ def main():
             "preview: legacy.socket both -> ipv6-only",
             "timeline: switch needs recreation before candidate",
             "repair: one conflict resolved with final port preserved",
+            "strategy: explicit review required",
             "candidate: selective recreation verified",
         ], output
         print(output)

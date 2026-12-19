@@ -1,5 +1,10 @@
 # 更新记录
 
+## v0.2.4
+
+- 新增 MoonBit 函数 compare_strategy 和 repair 的 --strategy 参数。输出两条阶段链、可能受中断影响的单元、未覆盖条件及冲突证据。策略允许调整顺序与共存窗口，必须保留起点、终点、原门禁策略和涉及的服务。
+- 运行 node socket-preflight-v0.2.4.cjs repair --original examples/rollout/bad.json --proposed examples/rollout/pause.json --unit next.socket --strategy --allow-interruption legacy.socket,next.socket --json。清单表示允许中断的单元。就绪时输出 review_required 并退出 2，等待显式确认。未声明允许的中断会得到 unverified。静态步骤不能预测中断秒数。
+
 ## v0.2.3
 
 - 发行包新增 repair_gate.py。只有确认修复原冲突、保留原目标且证据完整时，才自动对同一候选 ZIP 重新运行单包门禁。复检回执与两份输入的身份分别核对。

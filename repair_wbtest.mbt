@@ -39,3 +39,20 @@ test "a missing participant, moved goal or absent declaration cannot count as a 
     assert_eq(compare_repairs(repair_plan(9090), plan, "ssh.socket").exit_code, 2)
   }
 }
+
+///|
+test "strategy requires exact affected services and never auto-authorizes downtime" {
+  let bad = repair_plan(9090)
+  let stop = { ..bad, checkpoints: [] }
+  let allowed = ["ssh.socket", "cockpit.socket"]
+  let check = fn(plan, names) { compare_strategy(bad, plan, "ssh.socket", names) }
+  let ready = check(stop, allowed)
+  assert_eq(ready.status, "review_required")
+  assert_eq(ready.exit_code, 2)
+  assert_eq(ready.affected, ["cockpit.socket", "ssh.socket"])
+  assert_eq(check(stop, ["ssh.socket"]).status, "unverified")
+  assert_eq(check(stop, ["ssh.socket", "ssh.socket"]).exit_code, 3)
+  assert_eq(check({ ..stop, candidate: timeline_stage(19091) }, allowed).status, "unverified")
+  assert_eq(check({ ..stop, require_clear: true }, allowed).status, "unverified")
+  assert_eq(check(bad, allowed).status, "conflict")
+}

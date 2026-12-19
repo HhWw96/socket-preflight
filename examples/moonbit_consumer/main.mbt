@@ -73,5 +73,12 @@ fn main {
     abort("Expected the original overlap to be resolved")
   }
   println("repair: one conflict resolved with final port preserved")
+  let alternate = @preflight.compare_strategy(
+    original, { ..original, checkpoints: [] }, "next.socket", ["legacy.socket", "next.socket"],
+  )
+  guard alternate.status == "review_required" && alternate.exit_code == 2 else {
+    abort("A strategy change must await confirmation")
+  }
+  println("strategy: explicit review required")
   println("candidate: selective recreation verified")
 }

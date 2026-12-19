@@ -24,6 +24,8 @@ pub fn compare_repairs(DeploymentPlan, DeploymentPlan, String) -> RepairReport
 
 pub fn compare_reports(Report, Report) -> Comparison
 
+pub fn compare_strategy(DeploymentPlan, DeploymentPlan, String, Array[String]) -> StrategyReport
+
 pub fn compare_target_reports(Report, Report) -> Comparison
 
 pub fn comparison_error(String) -> Comparison
@@ -307,6 +309,31 @@ pub(all) struct StagedCheckpoint {
   name : String
   stage : StageInput
 }
+
+#derive(@json.ToJson)
+pub(all) struct StrategyReport {
+  version : String
+  mode : String
+  status : String
+  exit_code : Int32
+  complete : Bool
+  original : Array[StrategyStep]
+  proposed : Array[StrategyStep]
+  affected : Array[String]
+  permitted : Array[String]
+  differences : Array[String]
+  timeline : Array[RebindStep]
+}
+pub fn StrategyReport::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct StrategyStep {
+  stage : String
+  units : Array[String]
+  conflicts : Array[Conflict]
+  omitted : Int32
+}
+pub fn StrategyStep::to_json(Self) -> @json.Json
 
 pub(all) struct UnitInput {
   name : String
