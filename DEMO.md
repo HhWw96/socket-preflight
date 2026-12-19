@@ -1,13 +1,13 @@
-# SocketPreflight v0.3.4 三分钟演示
+# SocketPreflight v0.3.5 三分钟演示
 
-准备 Node.js 24。从 [GitHub v0.3.4](https://github.com/HhWw96/socket-preflight/releases/tag/v0.3.4) 下载 ZIP 和 `SHA256SUMS`，核对 SHA-256 后解压，在解压目录逐条运行。每轮用新目录。所有交付标记仅供演练。
+准备 Node.js 24。从 [GitHub v0.3.5](https://github.com/HhWw96/socket-preflight/releases/tag/v0.3.5) 下载 ZIP 和 `SHA256SUMS`，核对 SHA-256 后解压，在解压目录逐条运行。每轮用新目录。所有交付标记仅供演练。
 
 ## 0:00–1:00 · 同一目标，先找冲突再验证修复
 
 ~~~text
-node socket-preflight-v0.3.4.cjs package --plan examples/rollout/bad.json --output original.zip
-node socket-preflight-v0.3.4.cjs package --plan examples/rollout/repair.json --output repaired.zip
-node socket-preflight-v0.3.4.cjs repair-gate --original original.zip --proposed repaired.zip --unit next.socket --out strict-run
+node socket-preflight-v0.3.5.cjs package --plan examples/rollout/bad.json --output original.zip
+node socket-preflight-v0.3.5.cjs package --plan examples/rollout/repair.json --output repaired.zip
+node socket-preflight-v0.3.5.cjs repair-gate --original original.zip --proposed repaired.zip --unit next.socket --out strict-run
 ~~~
 
 在 `strict-run/comparison.json` 查看 `analysis.stages[0].resolved`。原计划在 TCP 45391 冲突。修复方案在共存期暂用 45392，最终重建并恢复 45391。严格对比通过后自动复检。`receipt.json` 和 `would-deploy.json` 的 `bundle_sha256` 应与对比报告的 `proposed_sha256` 相同。
@@ -15,20 +15,20 @@ node socket-preflight-v0.3.4.cjs repair-gate --original original.zip --proposed 
 ## 1:00–2:15 · 选择是否接受先停后启
 
 ~~~text
-node socket-preflight-v0.3.4.cjs package --plan examples/rollout/pause.json --output pause.zip
-node socket-preflight-v0.3.4.cjs repair-gate --original original.zip --proposed pause.zip --unit next.socket --strategy --allow-interruption legacy.socket,next.socket --out review
+node socket-preflight-v0.3.5.cjs package --plan examples/rollout/pause.json --output pause.zip
+node socket-preflight-v0.3.5.cjs repair-gate --original original.zip --proposed pause.zip --unit next.socket --strategy --allow-interruption legacy.socket,next.socket --out review
 ~~~
 
 第二条预期退出 2，只有 `review/comparison.json`。比较 `analysis.original` 与 `analysis.proposed`，核对 `analysis.affected` 中两个服务的中断风险。仅在同意该方案时，把下方 REVIEW_ID 替换为报告顶层 `review_id` 的完整值并运行。应退出 0，生成选择记录、复检回执和演练标记。
 
 ~~~text
-node socket-preflight-v0.3.4.cjs repair-gate --original original.zip --proposed pause.zip --unit next.socket --strategy --allow-interruption legacy.socket,next.socket --out approved --accept REVIEW_ID
+node socket-preflight-v0.3.5.cjs repair-gate --original original.zip --proposed pause.zip --unit next.socket --strategy --allow-interruption legacy.socket,next.socket --out approved --accept REVIEW_ID
 ~~~
 
 ## 2:15–3:00 · 换成另一份已通过的包
 
 ~~~text
-node socket-preflight-v0.3.4.cjs release --bundle repaired.zip --receipt approved/receipt.json --marker substituted.json
+node socket-preflight-v0.3.5.cjs release --bundle repaired.zip --receipt approved/receipt.json --marker substituted.json
 ~~~
 
 两份部署包分别通过门禁，但批准的是 `pause.zip`。更换输入后预期退出 3，没有 `substituted.json`。[五项修复演练的托管记录](https://github.com/HhWw96/socket-preflight/releases/download/v0.3.0/repair-handoffs.json) 另测用对比报告冒充回执。
@@ -41,7 +41,7 @@ node socket-preflight-v0.3.4.cjs release --bundle repaired.zip --receipt approve
 
 ### 说明切换窗口
 
-将 `socket-preflight-v0.3.4.zip` 和 `SHA256SUMS` 下载到一个空目录。Windows 用 `Get-FileHash socket-preflight-v0.3.4.zip -Algorithm SHA256` 核对 ZIP，Linux 用 `sha256sum socket-preflight-v0.3.4.zip`。确认 SHA-256 与清单中同名条目一致后解压。[GitHub v0.3.4 发行页](https://github.com/HhWw96/socket-preflight/releases/tag/v0.3.4)
+将 `socket-preflight-v0.3.5.zip` 和 `SHA256SUMS` 下载到一个空目录。Windows 用 `Get-FileHash socket-preflight-v0.3.5.zip -Algorithm SHA256` 核对 ZIP，Linux 用 `sha256sum socket-preflight-v0.3.5.zip`。确认 SHA-256 与清单中同名条目一致后解压。[GitHub v0.3.5 发行页](https://github.com/HhWw96/socket-preflight/releases/tag/v0.3.5)
 
 打开发行包中 `samples/debian-bad.zip` 内的 `plan.json`。部署前只启用 Cockpit，切换时两者共存，部署后只启用 SSH。目标允许双栈监听，Cockpit 的 `9090` 覆盖了 SSH 想使用的 `127.0.0.1:9090`。
 
@@ -50,29 +50,29 @@ node socket-preflight-v0.3.4.cjs release --bundle repaired.zip --receipt approve
 安装 Node.js 24 后，解压 SocketPreflight 发行包并在解压目录运行以下命令。
 
 ```text
-node socket-preflight-v0.3.4.cjs run --bundle samples/debian-bad.zip --out demo-bad
+node socket-preflight-v0.3.5.cjs run --bundle samples/debian-bad.zip --out demo-bad
 ```
 
 预期退出 `1`。在 `demo-bad/receipt.json` 查看 `rollout.transition.new_conflicts`，它指出原版 `cockpit.socket:7` 和实验 `20-move-port.conf:3`。Debian 13 / systemd 257 上，坏例两种顺序共 6 次均确认 `EADDRINUSE`。四个快照的 `systemd-analyze verify` 均通过。
 
-可运行 `node socket-preflight-v0.3.4.cjs summary demo-bad/receipt.json` 查看 GitHub Actions 上同样的门禁摘要。
+可运行 `node socket-preflight-v0.3.5.cjs summary demo-bad/receipt.json` 查看 GitHub Actions 上同样的门禁摘要。
 
 如需复查冲突的文件与行号，先解包部署输入，再从当前目录导出 SARIF。第二条命令预期退出 `1`。
 
 ```text
 python -m zipfile -e samples/debian-bad.zip bad-plan
-node socket-preflight-v0.3.4.cjs rollout --plan bad-plan/plan.json --sarif > bad.sarif
+node socket-preflight-v0.3.5.cjs rollout --plan bad-plan/plan.json --sarif > bad.sarif
 ```
 
 ### 同一输入修正后放行
 
 ```text
-node socket-preflight-v0.3.4.cjs run --bundle samples/debian-fixed.zip --out demo-fixed
+node socket-preflight-v0.3.5.cjs run --bundle samples/debian-fixed.zip --out demo-fixed
 ```
 
 修正版在共存阶段让 SSH 临时改用 `19091`。Cockpit 退场后，SSH 再用 `9090`。命令预期退出 `0` 并写出 `demo-fixed/would-deploy.json`，其中的部署包 SHA-256 与门禁回执一致。隔离实测的 6 次共存全部成功。
 
-如需演示从现有工作目录打包，可先用 `python -m zipfile -e samples/debian-fixed.zip prepared` 导出阶段目录，再运行 `node socket-preflight-v0.3.4.cjs package --plan prepared/plan.json --output prepared/deployment.zip`。把这个 ZIP 交给同一条放行命令，换一个新的输出目录核对回执。
+如需演示从现有工作目录打包，可先用 `python -m zipfile -e samples/debian-fixed.zip prepared` 导出阶段目录，再运行 `node socket-preflight-v0.3.5.cjs package --plan prepared/plan.json --output prepared/deployment.zip`。把这个 ZIP 交给同一条放行命令，换一个新的输出目录核对回执。
 
 ## 保存复验结果
 
