@@ -19,13 +19,13 @@ pub(all) struct RepairReport {
   version : String
   mode : String
   status : String
-  exit_code : Int
+  exit_code : Int32
   complete : Bool
   differences : Array[String]
   stages : Array[RepairStage]
   timeline : Array[RebindStep]
-  original_exit : Int
-  proposed_exit : Int
+  original_exit : Int32
+  proposed_exit : Int32
 }
 
 ///|
@@ -39,7 +39,9 @@ fn endpoint_keys(report : Report, temporary : String) -> Array[String] {
     for listener in unit.comparable_listeners {
       let mode = listener.ipv6_mode.unwrap_or("")
       let port = if unit.name == temporary { 0 } else { listener.port }
-      keys.push("\{unit.name}|\{listener.family}|\{listener.address}|\{mode}|\{port}")
+      keys.push(
+        "\{unit.name}|\{listener.family}|\{listener.address}|\{mode}|\{port}",
+      )
     }
   }
   keys.sort_by(compare_ascii_paths)
@@ -48,10 +50,16 @@ fn endpoint_keys(report : Report, temporary : String) -> Array[String] {
 
 ///|
 fn at_stage(plan : DeploymentPlan, name : String) -> StageInput? {
-  if name == "baseline" { return Some(plan.baseline) }
-  if name == "candidate" { return Some(plan.candidate) }
+  if name == "baseline" {
+    return Some(plan.baseline)
+  }
+  if name == "candidate" {
+    return Some(plan.candidate)
+  }
   for point in plan.checkpoints {
-    if point.name == name { return Some(point.stage) }
+    if point.name == name {
+      return Some(point.stage)
+    }
   }
   None
 }
@@ -60,7 +68,9 @@ fn at_stage(plan : DeploymentPlan, name : String) -> StageInput? {
 fn repair_delta(name : String, left : Report, right : Report) -> RepairStage {
   let diff = compare_groups(left, right, true)
   {
-    stage: name, resolved: diff.resolved_conflicts, introduced: diff.new_conflicts,
+    stage: name,
+    resolved: diff.resolved_conflicts,
+    introduced: diff.new_conflicts,
     retained: diff.existing_conflicts,
     uncertain: diff.uncertain_new + diff.uncertain_resolved,
   }
@@ -80,7 +90,8 @@ pub fn compare_repairs(
   let deltas : Array[RepairStage] = []
   let mut timeline : Array[RebindStep] = []
   let mut covered = before.complete && after.complete
-  let invalid = before.exit_code == 3 || after.exit_code == 3 ||
+  let invalid = before.exit_code == 3 ||
+    after.exit_code == 3 ||
     !supported_unit_name(temporary_unit)
   if invalid {
     reasons.push("invalid plan, unit, or declaration")
@@ -88,7 +99,8 @@ pub fn compare_repairs(
     if original.require_clear != proposed.require_clear {
       reasons.push("policy changed")
     }
-    if original.checkpoints.map(p => p.name) != proposed.checkpoints.map(p => p.name) {
+    if original.checkpoints.map(p => p.name) !=
+      proposed.checkpoints.map(p => p.name) {
       reasons.push("checkpoint sequence changed")
     }
     match trace_rebinds(proposed) {
@@ -96,15 +108,27 @@ pub fn compare_repairs(
         timeline = steps
         for step in steps {
           for waiting in step.pending {
-            reasons.push("\{step.stage}: \{waiting.unit} unconfirmed since \{waiting.since}")
+            reasons.push(
+              "\{step.stage}: \{waiting.unit} unconfirmed since \{waiting.since}",
+            )
           }
         }
       }
-      Err(error) => { reasons.push(error); covered = false }
+      Err(error) => {
+        reasons.push(error)
+        covered = false
+      }
     }
-    if !before.complete { reasons.push("original coverage incomplete") }
-    if !after.complete { reasons.push("proposed coverage incomplete") }
-    let steps = [StagedCheckpoint::{ name: "baseline", stage: original.baseline }] + original.ordered()
+    if !before.complete {
+      reasons.push("original coverage incomplete")
+    }
+    if !after.complete {
+      reasons.push("proposed coverage incomplete")
+    }
+    let steps = [
+        StagedCheckpoint::{ name: "baseline", stage: original.baseline, },
+      ] +
+      original.ordered()
     for point in steps {
       let name = point.name
       let a = point.stage
@@ -117,15 +141,20 @@ pub fn compare_repairs(
         reasons.push("\{name}: environment changed")
       }
       if endpoint_keys(left, unit) != endpoint_keys(right, unit) {
-        reasons.push("\{name}: units or effective bindings changed outside allowed ports")
+        reasons.push(
+          "\{name}: units or effective bindings changed outside allowed ports",
+        )
       }
       if name != "baseline" {
         deltas.push(repair_delta(name, left, right))
       }
     }
   }
-  let resolved = deltas.any(d => d.resolved.any(c =>
-    c.first.unit == temporary_unit || c.second.unit == temporary_unit))
+  let resolved = deltas.any(d => {
+    d.resolved.any(c => {
+      c.first.unit == temporary_unit || c.second.unit == temporary_unit
+    })
+  })
   let regression = deltas.any(d => !d.introduced.is_empty())
   let (status, code) = if invalid {
     ("input_error", 3)
@@ -139,8 +168,15 @@ pub fn compare_repairs(
     ("verified", 0)
   }
   {
-    version, mode: "strict", status, exit_code: code, complete: covered && !invalid,
-    differences: reasons, stages: deltas, timeline,
-    original_exit: before.exit_code, proposed_exit: after.exit_code,
+    version,
+    mode: "strict",
+    status,
+    exit_code: code,
+    complete: covered && !invalid,
+    differences: reasons,
+    stages: deltas,
+    timeline,
+    original_exit: before.exit_code,
+    proposed_exit: after.exit_code,
   }
 }

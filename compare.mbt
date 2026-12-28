@@ -62,7 +62,7 @@ fn conflict_index(report : Report) -> Map[String, Conflict] {
   // A binding pair may occur more than once. Match equal pairs one-to-one
   // in load order, independent of comments, file names or line numbers.
   let index : Map[String, Conflict] = Map([])
-  let counts : Map[String, Int] = Map([])
+  let counts : Map[String, Int32] = Map([])
   for conflict in report.conflicts {
     let pair = conflict_identity(conflict)
     let occurrence = counts.get(pair).unwrap_or(0)
@@ -94,7 +94,10 @@ fn compatible_scopes(
 ) -> Bool {
   match (baseline.environment, candidate.environment) {
     (Some(a), Some(b)) =>
-      (allow_environment_changes || (a.ipv6 == b.ipv6 && a.bindv6only == b.bindv6only)) &&
+      (
+        allow_environment_changes ||
+        (a.ipv6 == b.ipv6 && a.bindv6only == b.bindv6only)
+      ) &&
       (
         allow_group_changes ||
         baseline.units.map(u => u.name) == candidate.units.map(u => u.name)
@@ -113,7 +116,10 @@ pub fn compare_reports(baseline : Report, candidate : Report) -> Comparison {
 ///|
 /// Compare the same socket units across an explicitly planned target environment
 /// change. Uncovered bindings still prevent confirming absence.
-pub fn compare_target_reports(baseline : Report, candidate : Report) -> Comparison {
+pub fn compare_target_reports(
+  baseline : Report,
+  candidate : Report,
+) -> Comparison {
   compare_groups(baseline, candidate, false, allow_environment_changes=true)
 }
 

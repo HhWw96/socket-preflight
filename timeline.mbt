@@ -35,14 +35,17 @@ pub extend RebindStep with @json.ToJson::{to_json}
 ///|
 fn DeploymentPlan::ordered(self : DeploymentPlan) -> Array[StagedCheckpoint] {
   let stages = self.checkpoints.copy()
-  stages.push({ name: "candidate", stage: self.candidate })
+  stages.push({ name: "candidate", stage: self.candidate, })
   stages
 }
 
 ///|
 fn DeploymentPlan::evaluate(self : DeploymentPlan) -> CheckpointRolloutReport {
   analyze_staged_rollout_with_rebinds(
-    self.baseline, self.checkpoints, self.candidate, self.rebind_units,
+    self.baseline,
+    self.checkpoints,
+    self.candidate,
+    self.rebind_units,
     require_clear=self.require_clear,
   )
 }
@@ -51,7 +54,9 @@ fn DeploymentPlan::evaluate(self : DeploymentPlan) -> CheckpointRolloutReport {
 /// Explain every retained binding change, including unconfirmed changes
 /// inherited from an earlier stage. Removing a unit ends its pending interval.
 /// A trace describes declarations. It does not certify a live deployment.
-pub fn trace_rebinds(plan : DeploymentPlan) -> Result[Array[RebindStep], String] {
+pub fn trace_rebinds(
+  plan : DeploymentPlan,
+) -> Result[Array[RebindStep], String] {
   let validation = plan.evaluate()
   if validation.exit_code == 3 {
     return Err("Invalid rollout input or rebind declaration.")
@@ -81,8 +86,14 @@ pub fn trace_rebinds(plan : DeploymentPlan) -> Result[Array[RebindStep], String]
     }
     let names = next.keys().collect()
     names.sort_by(compare_ascii_paths)
-    let pending = names.map(unit => PendingRebind::{ unit, since: next[unit] })
-    steps.push({ stage: item.name, changes, declared, rebind_all: current.rebind_all, pending })
+    let pending = names.map(unit => PendingRebind::{ unit, since: next[unit], })
+    steps.push({
+      stage: item.name,
+      changes,
+      declared,
+      rebind_all: current.rebind_all,
+      pending,
+    })
     waiting = next
     previous = current
   }

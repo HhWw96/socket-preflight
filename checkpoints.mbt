@@ -1,5 +1,5 @@
 ///|
-pub let max_checkpoints : Int = 8
+pub let max_checkpoints : Int32 = 8
 
 ///|
 pub(all) struct Checkpoint {
@@ -41,10 +41,10 @@ pub extend CheckpointResult with @json.ToJson::{to_json}
 ///|
 #derive(@json.ToJson)
 pub(all) struct CheckpointRolloutReport {
-  schema_version : Int
+  schema_version : Int32
   version : String
   status : String
-  exit_code : Int
+  exit_code : Int32
   complete : Bool
   checkpoints : Array[CheckpointResult]
   candidate : Comparison?
@@ -81,14 +81,18 @@ fn checkpoint_rollout_error(message : String) -> CheckpointRolloutReport {
 ///|
 /// Evaluate each ordered checkpoint and the final candidate against the same
 /// baseline. Results at individual checkpoints reuse the candidate's baseline.
-pub fn analyze_checkpoint_rollout(input : CheckpointRolloutInput) -> CheckpointRolloutReport {
+pub fn analyze_checkpoint_rollout(
+  input : CheckpointRolloutInput,
+) -> CheckpointRolloutReport {
   analyze_checkpoints(input, false)
 }
 
 ///|
 /// Require every declared checkpoint and the candidate to have zero confirmed
 /// active conflicts, including conflicts already present in the baseline.
-pub fn analyze_strict_checkpoint_rollout(input : CheckpointRolloutInput) -> CheckpointRolloutReport {
+pub fn analyze_strict_checkpoint_rollout(
+  input : CheckpointRolloutInput,
+) -> CheckpointRolloutReport {
   analyze_checkpoints(input, true)
 }
 
@@ -100,11 +104,15 @@ fn analyze_checkpoints(
   let stage = fn(units : Array[UnitInput]) -> StageInput {
     { units, environment: input.environment, rebind_all: false, }
   }
-  let checkpoints = input.checkpoints.map(checkpoint => {
-    StagedCheckpoint::{ name: checkpoint.name, stage: stage(checkpoint.units), }
+  let checkpoints = input.checkpoints.map(checkpoint => StagedCheckpoint::{
+    name: checkpoint.name,
+    stage: stage(checkpoint.units),
   })
   evaluate_stages(
-    stage(input.baseline), checkpoints, stage(input.candidate), require_clear~,
+    stage(input.baseline),
+    checkpoints,
+    stage(input.candidate),
+    require_clear~,
     check_rebinds=false,
   )
 }
@@ -154,12 +162,16 @@ fn pending_rebind_units(
   if current.rebind_all {
     return []
   }
-  let environment_changed = target_changed(previous.environment, current.environment)
+  let environment_changed = target_changed(
+    previous.environment,
+    current.environment,
+  )
   let before = binding_signatures(previous_scan)
   let after = binding_signatures(current_scan)
   let retained : Array[String] = []
   for unit in current.units {
-    if !rebind_units.contains(unit.name) && previous.units.any(old => old.name == unit.name) {
+    if !rebind_units.contains(unit.name) &&
+      previous.units.any(old => old.name == unit.name) {
       let bindings_changed = binding_changed(before, after, unit.name)
       if environment_changed || bindings_changed || pending.contains(unit.name) {
         retained.push(unit.name)
@@ -171,7 +183,11 @@ fn pending_rebind_units(
 }
 
 ///|
-fn append_stage_input_issues(report : Report, stage : String, issues : Array[Issue]) -> Unit {
+fn append_stage_input_issues(
+  report : Report,
+  stage : String,
+  issues : Array[Issue],
+) -> Unit {
   let append = fn(issue : Issue) {
     if issue.severity == "input_error" {
       issues.push({ ..issue, message: "\{stage}: \{issue.message}", })
@@ -191,7 +207,13 @@ pub fn analyze_staged_rollout(
   candidate : StageInput,
   require_clear~ : Bool = false,
 ) -> CheckpointRolloutReport {
-  evaluate_stages(baseline, checkpoints, candidate, require_clear~, check_rebinds=true)
+  evaluate_stages(
+    baseline,
+    checkpoints,
+    candidate,
+    require_clear~,
+    check_rebinds=true,
+  )
 }
 
 ///|
@@ -204,7 +226,14 @@ pub fn analyze_staged_rollout_with_rebinds(
   rebind_units : Map[String, Array[String]],
   require_clear~ : Bool = false,
 ) -> CheckpointRolloutReport {
-  evaluate_stages(baseline, checkpoints, candidate, require_clear~, check_rebinds=true, rebind_units~)
+  evaluate_stages(
+    baseline,
+    checkpoints,
+    candidate,
+    require_clear~,
+    check_rebinds=true,
+    rebind_units~,
+  )
 }
 
 ///|
@@ -217,11 +246,14 @@ fn evaluate_stages(
   rebind_units~ : Map[String, Array[String]] = Map([]),
 ) -> CheckpointRolloutReport {
   if checkpoints.length() > max_checkpoints {
-    return checkpoint_rollout_error("Choose at most \{max_checkpoints} checkpoints.")
+    return checkpoint_rollout_error(
+      "Choose at most \{max_checkpoints} checkpoints.",
+    )
   }
   let names : Map[String, StageInput] = Map([])
   for checkpoint in checkpoints {
-    if !supported_checkpoint_name(checkpoint.name) || names.contains(checkpoint.name) {
+    if !supported_checkpoint_name(checkpoint.name) ||
+      names.contains(checkpoint.name) {
       return checkpoint_rollout_error("Use distinct literal checkpoint names.")
     }
     names[checkpoint.name] = checkpoint.stage
@@ -234,12 +266,16 @@ fn evaluate_stages(
       return checkpoint_rollout_error("Unknown rebind stage: \{name}.")
     }
     if stage.rebind_all {
-      return checkpoint_rollout_error("\{name}: use either rebind_all or rebind_units.")
+      return checkpoint_rollout_error(
+        "\{name}: use either rebind_all or rebind_units.",
+      )
     }
     let seen : Map[String, Bool] = Map([])
     for unit in units {
       if seen.contains(unit) || !stage.units.any(input => input.name == unit) {
-        return checkpoint_rollout_error("\{name}: rebind_units must list distinct active .socket units.")
+        return checkpoint_rollout_error(
+          "\{name}: rebind_units must list distinct active .socket units.",
+        )
       }
       seen[unit] = true
     }
@@ -262,24 +298,36 @@ fn evaluate_stages(
     let scan = analyze_group(current.units, current.environment)
     if check_rebinds {
       let stage = (current, scan)
-      pending = pending_rebind_units(previous, stage, pending, rebind_units.get(checkpoint.name).unwrap_or([]))
+      pending = pending_rebind_units(
+        previous,
+        stage,
+        pending,
+        rebind_units.get(checkpoint.name).unwrap_or([]),
+      )
       previous = stage
     }
     if !pending.is_empty() {
       coverage_missing = true
       let names = pending.join(", ")
-      issues.push(uncovered(
-        "unverified_rebind",
-        "\{checkpoint.name}: listener recreation remains unverified for \{names}. Confirm recreation with rebind_units or rebind_all.",
-        None,
-      ))
+      issues.push(
+        uncovered(
+          "unverified_rebind",
+          "\{checkpoint.name}: listener recreation remains unverified for \{names}. Confirm recreation with rebind_units or rebind_all.",
+          None,
+        ),
+      )
       if scan.exit_code == 3 {
         invalid_input = true
         append_stage_input_issues(scan, checkpoint.name, issues)
       }
       continue
     }
-    let comparison = compare_groups(before, scan, true, allow_environment_changes=true)
+    let comparison = compare_groups(
+      before,
+      scan,
+      true,
+      allow_environment_changes=true,
+    )
     outcomes.push(comparison)
     if checkpoint.name == "candidate" {
       candidate_result = Some(comparison)
@@ -297,7 +345,9 @@ fn evaluate_stages(
   let (status, exit_code) = if invalid_input || exit_code == 3 {
     ("input_error", 3)
   } else if require_clear &&
-    outcomes.any(result => result.candidate.map_or(false, scan => scan.conflict_count > 0)) {
+    outcomes.any(result => {
+      result.candidate.map_or(false, scan => scan.conflict_count > 0)
+    }) {
     ("conflict", 1)
   } else if exit_code == 0 && coverage_missing {
     ("inconclusive", 2)
@@ -340,7 +390,8 @@ pub fn preview_rebinds(
   previous : StageInput,
   current : StageInput,
 ) -> Result[Array[RebindChange], String] {
-  if !valid_environment(previous.environment) || !valid_environment(current.environment) {
+  if !valid_environment(previous.environment) ||
+    !valid_environment(current.environment) {
     return Err("Invalid target IPv6 environment.")
   }
   let before = analyze_group(previous.units, previous.environment)
@@ -365,7 +416,10 @@ pub fn preview_rebinds(
   for unit in before.units {
     prior[unit.name] = unit.comparable_listeners
   }
-  let environment_changed = target_changed(previous.environment, current.environment)
+  let environment_changed = target_changed(
+    previous.environment,
+    current.environment,
+  )
   let changes : Array[RebindChange] = []
   for unit in after.units {
     if prior.get(unit.name) is Some(listeners) {

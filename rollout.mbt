@@ -39,7 +39,7 @@ pub fn rollout_error(message : String) -> RolloutReport {
 }
 
 ///|
-fn rollout_outcome(results : Array[Comparison]) -> (String, Int, Bool) {
+fn rollout_outcome(results : Array[Comparison]) -> (String, Int32, Bool) {
   let complete = results.all(result => result.complete)
   if results.any(result => result.exit_code == 3) {
     ("input_error", 3, false)

@@ -5,7 +5,7 @@ pub(all) struct StrategyStep {
   stage : String
   units : Array[String]
   conflicts : Array[Conflict]
-  omitted : Int
+  omitted : Int32
 }
 
 ///|
@@ -17,7 +17,7 @@ pub(all) struct StrategyReport {
   version : String
   mode : String
   status : String
-  exit_code : Int
+  exit_code : Int32
   complete : Bool
   original : Array[StrategyStep]
   proposed : Array[StrategyStep]
@@ -35,13 +35,19 @@ fn strategy_steps(
   plan : DeploymentPlan,
   scans : Map[String, Report],
 ) -> Array[StrategyStep] {
-  let steps = [StagedCheckpoint::{ name: "baseline", stage: plan.baseline }] + plan.ordered()
+  let steps = [StagedCheckpoint::{ name: "baseline", stage: plan.baseline, }] +
+    plan.ordered()
   steps.map(p => {
     let report = analyze_group(p.stage.units, p.stage.environment)
     scans[p.name] = report
     let units = p.stage.units.map(u => u.name)
     units.sort_by(compare_ascii_paths)
-    StrategyStep::{ stage: p.name, units, conflicts: report.conflicts, omitted: report.conflicts_omitted }
+    StrategyStep::{
+      stage: p.name,
+      units,
+      conflicts: report.conflicts,
+      omitted: report.conflicts_omitted,
+    }
   })
 }
 
@@ -49,7 +55,9 @@ fn strategy_steps(
 fn participants(steps : Array[StrategyStep]) -> Array[String] {
   let names : Map[String, Bool] = Map([])
   for step in steps {
-    for unit in step.units { names[unit] = true }
+    for unit in step.units {
+      names[unit] = true
+    }
   }
   let result = names.keys().collect()
   result.sort_by(compare_ascii_paths)
@@ -66,7 +74,7 @@ fn strategy_shapes(
   for _, scan in scans {
     guard scan.environment is Some(environment) else { continue }
     for unit in scan.units {
-      let keys = endpoint_keys({ ..scan, units: [unit] }, temporary)
+      let keys = endpoint_keys({ ..scan, units: [unit], }, temporary)
       let options = shapes.get(unit.name).unwrap_or([])
       options.push((environment, keys))
       shapes[unit.name] = options
@@ -92,7 +100,7 @@ fn blocks_selected(
     conflicts.any(c => c.first.unit == unit || c.second.unit == unit)
   }
   before.checkpoints.any(point => matches(point.result)) ||
-    before.candidate.map_or(false, matches)
+  before.candidate.map_or(false, matches)
 }
 
 ///|
@@ -108,8 +116,10 @@ pub fn compare_strategy(
   let after = proposed.evaluate()
   let allowed = allow_interruption.copy()
   allowed.sort_by(compare_ascii_paths)
-  let mut invalid = before.exit_code == 3 || after.exit_code == 3 ||
-    !supported_unit_name(temporary_unit) || allowed.length() > max_units
+  let mut invalid = before.exit_code == 3 ||
+    after.exit_code == 3 ||
+    !supported_unit_name(temporary_unit) ||
+    allowed.length() > max_units
   for i, unit in allowed {
     if !supported_unit_name(unit) || (i > 0 && unit == allowed[i - 1]) {
       invalid = true
@@ -118,22 +128,35 @@ pub fn compare_strategy(
   let reasons : Array[String] = []
   let left_scans = Map([])
   let right_scans = Map([])
-  let old : Array[StrategyStep] = if invalid { [] } else { strategy_steps(original, left_scans) }
-  let next : Array[StrategyStep] = if invalid { [] } else { strategy_steps(proposed, right_scans) }
+  let old : Array[StrategyStep] = if invalid {
+    []
+  } else {
+    strategy_steps(original, left_scans)
+  }
+  let next : Array[StrategyStep] = if invalid {
+    []
+  } else {
+    strategy_steps(proposed, right_scans)
+  }
   let affected : Array[String] = []
   let mut covered = !invalid && before.complete && after.complete
   let mut timeline : Array[RebindStep] = []
   if !invalid {
     let names = participants(old)
-    if names != participants(next) { reasons.push("participating services changed") }
+    if names != participants(next) {
+      reasons.push("participating services changed")
+    }
     if allowed.any(name => !names.contains(name)) {
       reasons.push("unknown interruption allowance")
     }
-    if original.require_clear != proposed.require_clear { reasons.push("policy changed") }
-    for (label, a, b) in [
-      ("baseline", original.baseline, proposed.baseline),
-      ("candidate", original.candidate, proposed.candidate),
-    ] {
+    if original.require_clear != proposed.require_clear {
+      reasons.push("policy changed")
+    }
+    for
+      (label, a, b) in [
+        ("baseline", original.baseline, proposed.baseline),
+        ("candidate", original.candidate, proposed.candidate),
+      ] {
       let left = left_scans[label]
       let right = right_scans[label]
       if target_changed(a.environment, b.environment) ||
@@ -145,10 +168,17 @@ pub fn compare_strategy(
     for row in proposed.checkpoints {
       let scan = right_scans[row.name]
       for u in scan.units {
-        let shape = endpoint_keys({ ..scan, units: [u] }, temporary_unit)
-        if !shapes.get(u.name).unwrap_or([]).any(option =>
-          !target_changed(option.0, row.stage.environment) && option.1 == shape) {
-          reasons.push("\{row.name}: unrecognized binding or environment for \{u.name}")
+        let shape = endpoint_keys({ ..scan, units: [u], }, temporary_unit)
+        if !shapes
+          .get(u.name)
+          .unwrap_or([])
+          .any(option => {
+            !target_changed(option.0, row.stage.environment) &&
+            option.1 == shape
+          }) {
+          reasons.push(
+            "\{row.name}: unrecognized binding or environment for \{u.name}",
+          )
         }
       }
     }
@@ -158,7 +188,9 @@ pub fn compare_strategy(
       let positions = fn(rows : Array[StrategyStep]) -> Array[String] {
         let result = []
         for index, step in rows {
-          if step.stage != "baseline" && step.stage != "candidate" && step.units.contains(name) {
+          if step.stage != "baseline" &&
+            step.stage != "candidate" &&
+            step.units.contains(name) {
             result.push("\{index}:\{step.stage}")
           }
         }
@@ -166,25 +198,49 @@ pub fn compare_strategy(
       }
       if positions(old) != positions(next) {
         affected.push(name)
-        if !allowed.contains(name) { reasons.push("interruption not permitted: \{name}") }
+        if !allowed.contains(name) {
+          reasons.push("interruption not permitted: \{name}")
+        }
       }
     }
-    if affected.is_empty() { reasons.push("no schedule change; use strict comparison") }
-    if before.exit_code != 1 || !blocks_selected(before, temporary_unit, original.require_clear) {
+    if affected.is_empty() {
+      reasons.push("no schedule change; use strict comparison")
+    }
+    if before.exit_code != 1 ||
+      !blocks_selected(before, temporary_unit, original.require_clear) {
       reasons.push("no original conflict for the selected unit")
     }
     match trace_rebinds(proposed) {
       Ok(steps) => timeline = steps
-      Err(message) => { covered = false; reasons.push(message) }
+      Err(message) => {
+        covered = false
+        reasons.push(message)
+      }
     }
-    if !covered { reasons.push("incomplete rollout or pending rebind") }
+    if !covered {
+      reasons.push("incomplete rollout or pending rebind")
+    }
   }
-  let (status, code) = if invalid { ("input_error", 3) }
-    else if after.exit_code == 1 { ("conflict", 1) }
-    else if !covered || !reasons.is_empty() { ("unverified", 2) }
-    else { ("review_required", 2) }
+  let (status, code) = if invalid {
+    ("input_error", 3)
+  } else if after.exit_code == 1 {
+    ("conflict", 1)
+  } else if !covered || !reasons.is_empty() {
+    ("unverified", 2)
+  } else {
+    ("review_required", 2)
+  }
   {
-    version, mode: "strategy", status, exit_code: code, complete: covered,
-    original: old, proposed: next, affected, permitted: allowed, differences: reasons, timeline,
+    version,
+    mode: "strategy",
+    status,
+    exit_code: code,
+    complete: covered,
+    original: old,
+    proposed: next,
+    affected,
+    permitted: allowed,
+    differences: reasons,
+    timeline,
   }
 }

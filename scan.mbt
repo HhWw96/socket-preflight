@@ -295,10 +295,10 @@ pub fn analyze(inputs : Array[UnitInput], env : Environment) -> Report {
 priv struct PortBindings {
   sequence : Array[Listener]
   exact : Map[String, Array[Listener]]
-  mut ipv4 : Int
-  mut ipv4_any : Int
-  mut ipv6_any : Int
-  mut dual_any : Int
+  mut ipv4 : Int32
+  mut ipv4_any : Int32
+  mut ipv6_any : Int32
+  mut dual_any : Int32
 }
 
 ///|
@@ -308,11 +308,15 @@ fn record_port_conflicts(
   bindings : PortBindings,
   listener : Listener,
   conflicts : Array[Conflict],
-) -> Int {
+) -> Int32 {
   let ipv4 = effective_ipv4(listener)
   let address = ipv4.unwrap_or(listener.address)
   let wildcard = address == "0.0.0.0" || address == "::"
-  let prior = if wildcard { [] } else { bindings.exact.get(address).unwrap_or([]) }
+  let prior = if wildcard {
+    []
+  } else {
+    bindings.exact.get(address).unwrap_or([])
+  }
   let count = if address == "0.0.0.0" {
     bindings.ipv4 + bindings.dual_any
   } else if address == "::" {
@@ -402,7 +406,14 @@ fn analyze_group(inputs : Array[UnitInput], env : Environment) -> Report {
       let bindings = match by_port.get(listener.port) {
         Some(bindings) => bindings
         None => {
-          let bindings : PortBindings = { sequence: [], exact: Map([]), ipv4: 0, ipv4_any: 0, ipv6_any: 0, dual_any: 0 }
+          let bindings : PortBindings = {
+            sequence: [],
+            exact: Map([]),
+            ipv4: 0,
+            ipv4_any: 0,
+            ipv6_any: 0,
+            dual_any: 0,
+          }
           by_port[listener.port] = bindings
           bindings
         }
