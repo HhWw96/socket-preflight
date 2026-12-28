@@ -1,8 +1,97 @@
 ///|
+/// Comparing two reports is insufficient when both dropped the same case.
+/// Bind each observation to the portable fixture, including the Linux-only pair.
+fn validate_paths(result : Json, specs : Array[Json]) -> Unit raise {
+  let checks = obj(att(result, "checks")).copy()
+  let sensitive = att(result, "case_sensitive")
+  expect(sensitive == true || sensitive == false, "Missing case probe")
+  for spec in specs {
+    let id = key(spec, "id")
+    if id == "case-distinct-siblings" && sensitive == false {
+      continue
+    }
+    expect(
+      checks.get(id) == Some(att(spec, "expect")),
+      "Missing or changed path observation: " + id,
+    )
+    checks.remove(id)
+  }
+  expect(checks.is_empty(), "Unexpected path observation")
+}
+
+///|
+fn path_contract() -> Array[Json] raise {
+  let cases = items(
+    att(read_json("verification/contracts/paths.json"), "cases"),
+  )
+  path_observations(cases)
+}
+
+///|
+/// Replay also checks the exit and stdout of a companion invocation that
+/// establishes the exact parent spelling. Only named observations are reported.
+fn path_observations(cases : Array[Json]) -> Array[Json] raise {
+  let observations = cases.filter(spec => {
+    spec is Object(fields) && fields.contains("expect")
+  })
+  expect(
+    cases.length() == 26 && observations.length() == 25,
+    "Path contract incomplete",
+  )
+  for spec in cases {
+    expect(
+      (key(spec, "id") == "paths-companion-24") == !obj(spec).contains("expect"),
+      "Unexpected unreported path case",
+    )
+  }
+  observations
+}
+
+///|
+fn validate_debian(proof : Json, digest : String) -> Unit raise {
+  expect(
+    key(proof, "zip_sha256") == digest && att(proof, "fixture_only") == true,
+    "Debian evidence does not belong to this release",
+  )
+  let steps = att(proof, "observations")
+  let expected = [
+    ("missing-recreation", 2, "unverified"),
+    ("strict", 0, "verified"),
+    ("strict-rejects-pause", 2, "unverified"),
+    ("review", 2, "review_required"),
+    ("confirmed", 0, "review_required"),
+    ("swap", 3, "review_required"),
+  ]
+  expect(obj(steps).length() == expected.length(), "Incomplete Debian results")
+  for (name, code, status) in expected {
+    let step = att(steps, name)
+    expect(
+      att(step, "exit_code") == @json.to_json(code) &&
+      key(step, "status") == status &&
+      att(step, "would_deploy") == @json.to_json(code == 0),
+      "Unexpected Debian outcome: " + name,
+    )
+  }
+  let pause = key(att(steps, "review"), "bundle_sha256")
+  expect(
+    key(att(steps, "strict-rejects-pause"), "bundle_sha256") == pause &&
+    key(att(steps, "confirmed"), "bundle_sha256") == pause &&
+    key(att(steps, "swap"), "bundle_sha256") != pause,
+    "Debian selection must refer to the reviewed package",
+  )
+}
+
+///|
 fn compare_paths(first : Json, second : Json) -> Json raise {
   let observations : Array[Json] = []
   let common : Map[String, Json] = Map([])
+  let specs = path_contract()
+  expect(
+    att(first, "case_sensitive") != att(second, "case_sensitive"),
+    "Need both case-sensitive and case-insensitive filesystems",
+  )
   for result in [first, second] {
+    validate_paths(result, specs)
     expect(
       key(result, "version") == "SocketPreflight v" + @preflight.version,
       "Version mismatch",
@@ -81,6 +170,8 @@ fn summarize_evidence(
     reports[id] = @json.parse(text(bytes))
     hashes[file] = Json::string(hash(bytes))
   }
+  validate_debian(reports["debian"], digest)
+  validate_paths(reports["case-paths"], path_contract())
   let repair = reports["repair-checks"]
   let handoffs = validate_repair(repair, digest, cli)
   let commands = att(reports["release"], "cli")
@@ -109,7 +200,7 @@ fn summarize_evidence(
       "Inconsistent " + name + " receipt",
     )
   }
-  for mismatch in ["changed_zip", "changed_tool"] {
+  for mismatch in ["changed_zip", "changed_tool", "edited_receipt"] {
     expect(
       att(att(runs, mismatch), "exit_code") == 3,
       "Expected rejection: " + mismatch,
@@ -167,6 +258,27 @@ fn check_report_binding(
       _ => true
     }
     expect(rejected, "Mixed reports accepted")
+  }
+  for change in ["wrong ZIP", "false approval", "wrong selection", "lost step"] {
+    let report = read_json(output + "/debian.json")
+    let steps = obj(att(report, "observations"))
+    match change {
+      "wrong ZIP" => obj(report)["zip_sha256"] = "other"
+      "false approval" => obj(steps["review"])["would_deploy"] = true
+      "wrong selection" =>
+        obj(steps["confirmed"])["bundle_sha256"] = att(
+          steps["swap"],
+          "bundle_sha256",
+        )
+      _ => steps.remove("missing-recreation")
+    }
+    let refused = try {
+      validate_debian(report, digest)
+      false
+    } catch {
+      _ => true
+    }
+    expect(refused, "Inconsistent Debian proof accepted: " + change)
   }
   for name in ["cli_sha256", "archive_sha256", "checks"] {
     let repair = read_json(output + "/repair-checks.json")

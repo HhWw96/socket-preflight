@@ -4,3 +4,14 @@ LICENSE-CC0-1.0 -text
 # Preserve the original byte digests of archived systemd experiment logs.
 verification/*.jsonl -text
 verification/debian/*.jsonl -text
+# Keep packaged text identical when Git clients enable core.autocrlf.
+*.md text eol=lf
+*.mbt text eol=lf
+moon.mod text eol=lf
+moon.pkg text eol=lf
+examples/**/*.json text eol=lf
+examples/**/*.socket text eol=lf
+examples/**/*.conf text eol=lf
+LICENSE -text
+LICENSE-APACHE-2.0 -text
+NOTICE-MOONBIT-CORE -text
